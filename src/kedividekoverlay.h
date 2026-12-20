@@ -4,13 +4,13 @@
 
 #include <KOverlayIconPlugin>
 
-class StructuraOverlay : public KOverlayIconPlugin
+class KedividekOverlay : public KOverlayIconPlugin
 {
     Q_OBJECT
     // O Dolphin carrega overlays com QPluginLoader + qobject_cast, não com KPluginFactory.
     Q_PLUGIN_METADATA(IID "org.kde.overlayicon.structura")
 
 public:
-    explicit StructuraOverlay(QObject *parent = nullptr);
+    explicit KedividekOverlay(QObject *parent = nullptr);
     QStringList getOverlays(const QUrl &item) override;
 };

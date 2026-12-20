@@ -60,7 +60,7 @@ cmake -B build && cmake --build build
 QT_QPA_PLATFORM=offscreen dbus-run-session -- ctest --test-dir build --output-on-failure
 ```
 
-Mudou menu, prévia, confirmação ou emblemas? Atualize `tests/structura_integration.cpp`.
+Mudou menu, prévia, confirmação ou emblemas? Atualize `tests/kedividek_integration.cpp`.
 
 A CI (`.github/workflows/ci.yml`) compila e instala os dois plugins em Fedora 44/KF6.
 CI verde não substitui o teste de carregamento e a homologação no Dolphin real. Para alterações

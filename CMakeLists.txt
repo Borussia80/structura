@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(structura-dolphin VERSION 0.1.2 LANGUAGES CXX)
+project(kedividek-dolphin VERSION 0.1.2 LANGUAGES CXX)
 
 set(QT_MIN_VERSION "6.6.0")
 set(KF_MIN_VERSION "6.0.0")
@@ -31,31 +31,31 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(Corrosion)
 
-corrosion_import_crate(MANIFEST_PATH rust/Cargo.toml CRATES structura_core CRATE_TYPES staticlib)
+corrosion_import_crate(MANIFEST_PATH rust/Cargo.toml CRATES kedividek_core CRATE_TYPES staticlib)
 # Gera os headers/fontes C++ do #[cxx::bridge] e uma lib estática que já liga o crate.
-corrosion_add_cxxbridge(structura_bridge CRATE structura_core FILES lib.rs)
+corrosion_add_cxxbridge(kedividek_bridge CRATE kedividek_core FILES lib.rs)
 
 # --- Plugin de menu de contexto ---------------------------------------------
-kcoreaddons_add_plugin(structuraaction
-    SOURCES src/structuraaction.cpp src/structuraaction.h src/rustbridge.h
+kcoreaddons_add_plugin(kedividekaction
+    SOURCES src/kedividekaction.cpp src/kedividekaction.h src/rustbridge.h
     INSTALL_NAMESPACE "kf6/kfileitemaction")
-target_link_libraries(structuraaction PRIVATE
-    structura_bridge
+target_link_libraries(kedividekaction PRIVATE
+    kedividek_bridge
     KF6::KIOWidgets
     KF6::JobWidgets
     Qt6::Widgets)
 
 # --- Plugin de emblemas (overlay) -------------------------------------------
-kcoreaddons_add_plugin(structuraoverlay
-    SOURCES src/structuraoverlay.cpp src/structuraoverlay.h src/rustbridge.h
+kcoreaddons_add_plugin(kedividekoverlay
+    SOURCES src/kedividekoverlay.cpp src/kedividekoverlay.h src/rustbridge.h
     INSTALL_NAMESPACE "kf6/overlayicon")
-target_link_libraries(structuraoverlay PRIVATE
-    structura_bridge
+target_link_libraries(kedividekoverlay PRIVATE
+    kedividek_bridge
     KF6::KIOCore)
 
 # Cada plugin carrega sua cópia do núcleo; não exporta os símbolos do Rust
 # para não colidirem quando o Dolphin carrega os dois no mesmo processo.
-foreach(plugin structuraaction structuraoverlay)
+foreach(plugin kedividekaction kedividekoverlay)
     target_link_options(${plugin} PRIVATE "LINKER:--exclude-libs,ALL")
 endforeach()
 
@@ -63,18 +63,18 @@ endforeach()
 # BUILD_TESTING vem do KDECMakeSettings (ligado por padrão). Nada daqui é instalado.
 if(BUILD_TESTING)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
-    add_executable(structura_integration tests/structura_integration.cpp)
-    target_link_libraries(structura_integration PRIVATE
+    add_executable(kedividek_integration tests/kedividek_integration.cpp)
+    target_link_libraries(kedividek_integration PRIVATE
         Qt6::Test
         Qt6::Widgets
         KF6::KIOWidgets
         KF6::CoreAddons)
-    target_compile_definitions(structura_integration PRIVATE
-        STRUCTURA_ACTION_PLUGIN="$<TARGET_FILE:structuraaction>"
-        STRUCTURA_OVERLAY_PLUGIN="$<TARGET_FILE:structuraoverlay>")
-    add_dependencies(structura_integration structuraaction structuraoverlay)
-    add_test(NAME structura_integration COMMAND structura_integration)
-    set_tests_properties(structura_integration PROPERTIES
+    target_compile_definitions(kedividek_integration PRIVATE
+        KEDIVIDEK_ACTION_PLUGIN="$<TARGET_FILE:kedividekaction>"
+        KEDIVIDEK_OVERLAY_PLUGIN="$<TARGET_FILE:kedividekoverlay>")
+    add_dependencies(kedividek_integration kedividekaction kedividekoverlay)
+    add_test(NAME kedividek_integration COMMAND kedividek_integration)
+    set_tests_properties(kedividek_integration PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 300)
 endif()

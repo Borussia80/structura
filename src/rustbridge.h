@@ -4,12 +4,12 @@
 // cxx.h primeiro: o header gerado só embute o que ele mesmo usa, e
 // rust::Error (lançada quando uma função Rust retorna Err) fica de fora.
 #include "rust/cxx.h"
-#include "structura_bridge/lib.h"
+#include "kedividek_bridge/lib.h"
 
 #include <QString>
 #include <QStringList>
 
-namespace structura
+namespace kedividek
 {
 
 inline rust::String toRust(const QString &s)
@@ -33,4 +33,4 @@ inline QString toQt(const rust::String &s)
     return QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size()));
 }
 
-} // namespace structura
+} // namespace kedividek

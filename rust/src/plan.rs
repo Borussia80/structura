@@ -33,11 +33,11 @@ fn file_name(p: &Path) -> Result<&str, String> {
         .ok_or_else(|| format!("Nome de arquivo com codificação inválida: {}", p.display()))
 }
 
-/// Recusa o plano inteiro se a seleção incluir o esqueleto do Structura.
+/// Recusa o plano inteiro se a seleção incluir o esqueleto do Kedividek.
 fn reject_structural(cfg: &Config, paths: &[PathBuf]) -> Result<(), String> {
     match paths.iter().find(|p| cfg.is_structural(p)) {
         Some(p) => Err(format!(
-            "\"{}\" faz parte da estrutura do Structura (ou a contém) e não pode ser movida nem renomeada por aqui. \
+            "\"{}\" faz parte da estrutura do Kedividek (ou a contém) e não pode ser movida nem renomeada por aqui. \
              Para mudar áreas e categorias, edite a configuração.",
             p.file_name().map(|n| n.to_string_lossy()).unwrap_or_else(|| p.to_string_lossy())
         )),
@@ -545,9 +545,9 @@ mod tests {
     #[test]
     fn a01_root_configured_through_alias() {
         let tmp = TempDir::new().unwrap();
-        let real = tmp.path().join("dados/Structura");
+        let real = tmp.path().join("dados/Kedividek");
         fs::create_dir_all(&real).unwrap();
-        let alias = tmp.path().join("Structura");
+        let alias = tmp.path().join("Kedividek");
         std::os::unix::fs::symlink(&real, &alias).unwrap();
         let cfg = Config {
             root: alias.to_string_lossy().into(),
@@ -646,7 +646,7 @@ mod tests {
             plan_file_into(&cfg, &[novo], &ativos).unwrap()[0].to,
             ativos.join("11.21 Novo.pdf")
         );
-        // duplicatas já existentes (criadas fora do Structura) são listadas
+        // duplicatas já existentes (criadas fora do Kedividek) são listadas
         file(&cat_dir(&cfg, 41).join("11.07 Copia.pdf"));
         assert_eq!(duplicates(&cfg), vec!["11.07 (2×)".to_string()]);
     }

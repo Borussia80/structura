@@ -1,8 +1,8 @@
-# ~/.config/structura/config.toml
+# ~/.config/kedividek/config.toml
 # Todos os campos são opcionais; o que faltar usa o padrão.
 
 # Raiz do espaço de trabalho (aceita ~)
-root = "~/Structura"
+root = "~/Kedividek"
 
 # Ao arquivar numa categoria, já atribui o próximo ID (11.04 Nome)
 auto_id = true

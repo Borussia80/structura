@@ -45,6 +45,6 @@ jobs:
         run: |
           DESTDIR="$PWD/stage" cmake --install build
           find stage -type f -print
-          test -n "$(find stage -type f -name 'structuraaction.so' -print -quit)"
-          test -n "$(find stage -type f -name 'structuraoverlay.so' -print -quit)"
-          ! find stage -name 'structura_integration*' | grep -q .
+          test -n "$(find stage -type f -name 'kedividekaction.so' -print -quit)"
+          test -n "$(find stage -type f -name 'kedividekoverlay.so' -print -quit)"
+          ! find stage -name 'kedividek_integration*' | grep -q .

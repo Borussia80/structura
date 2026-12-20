@@ -36,9 +36,9 @@
 
 namespace
 {
-const QString Ativos = QStringLiteral("Structura/10-19 Projetos/11 Ativos");
-const QString Concluidos = QStringLiteral("Structura/40-49 Arquivo/41 Concluídos");
-const QString Entrada = QStringLiteral("Structura/00-09 Sistema/01 Entrada");
+const QString Ativos = QStringLiteral("Kedividek/10-19 Projetos/11 Ativos");
+const QString Concluidos = QStringLiteral("Kedividek/40-49 Arquivo/41 Concluídos");
+const QString Entrada = QStringLiteral("Kedividek/00-09 Sistema/01 Entrada");
 constexpr int KioTimeout = 15000;
 
 // Responde ao próximo diálogo modal (a prévia de lote ou "Ver o erro").
@@ -123,7 +123,7 @@ private:
 constexpr qint64 PerceptibleMs = 250;
 } // namespace
 
-class StructuraIntegration : public QObject
+class KedividekIntegration : public QObject
 {
     Q_OBJECT
 
@@ -141,7 +141,7 @@ private:
 
     QString configFile() const
     {
-        return home(QStringLiteral(".config/structura/config.toml"));
+        return home(QStringLiteral(".config/kedividek/config.toml"));
     }
 
     void touch(const QString &rel)
@@ -166,7 +166,7 @@ private:
 
     QString history() const
     {
-        QFile f(home(QStringLiteral("Structura/.structura/historico.log")));
+        QFile f(home(QStringLiteral("Kedividek/.structura/historico.log")));
         return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
     }
 
@@ -236,9 +236,9 @@ private:
 private Q_SLOTS:
     void initTestCase()
     {
-        const KPluginMetaData meta(QStringLiteral(STRUCTURA_ACTION_PLUGIN));
-        QVERIFY2(meta.isValid(), STRUCTURA_ACTION_PLUGIN);
-        QCOMPARE(meta.name(), QStringLiteral("Structura"));
+        const KPluginMetaData meta(QStringLiteral(KEDIVIDEK_ACTION_PLUGIN));
+        QVERIFY2(meta.isValid(), KEDIVIDEK_ACTION_PLUGIN);
+        QCOMPARE(meta.name(), QStringLiteral("Kedividek"));
         QVERIFY(meta.mimeTypes().contains(QStringLiteral("all/all")));
         auto result = KPluginFactory::instantiatePlugin<KAbstractFileItemActionPlugin>(meta, this);
         QVERIFY2(result, qPrintable(result.errorString));
@@ -246,7 +246,7 @@ private Q_SLOTS:
         m_errors = std::make_unique<QSignalSpy>(m_action, &KAbstractFileItemActionPlugin::error);
 
         // O Dolphin carrega overlays com QPluginLoader + qobject_cast, como aqui.
-        QPluginLoader loader(QStringLiteral(STRUCTURA_OVERLAY_PLUGIN));
+        QPluginLoader loader(QStringLiteral(KEDIVIDEK_OVERLAY_PLUGIN));
         m_overlay = qobject_cast<KOverlayIconPlugin *>(loader.instance());
         QVERIFY2(m_overlay, qPrintable(loader.errorString()));
     }
@@ -294,7 +294,7 @@ private Q_SLOTS:
         const QStringList top = texts(menu);
         QCOMPARE(top.mid(0, 3), (QStringList{QStringLiteral("Mover para a Entrada"), QStringLiteral("Arquivar em"), QStringLiteral("Atribuir ID Johnny.Decimal")}));
         QVERIFY(top.contains(QStringLiteral("Abrir espaço de trabalho")));
-        QVERIFY(top.contains(QStringLiteral("Configurar Structura…")));
+        QVERIFY(top.contains(QStringLiteral("Configurar Kedividek…")));
         QVERIFY(find(menu, QStringLiteral("11 Ativos")));
         QVERIFY(find(menu, QStringLiteral("41 Concluídos")));
         // fora de uma categoria não há o que numerar
@@ -398,7 +398,7 @@ private Q_SLOTS:
     void a01_structuralFoldersAreProtected()
     {
         createStructure();
-        for (const QString &rel : {QStringLiteral("Structura"), QStringLiteral("Structura/10-19 Projetos"), Ativos, Entrada, QStringLiteral("Structura/.structura")}) {
+        for (const QString &rel : {QStringLiteral("Kedividek"), QStringLiteral("Kedividek/10-19 Projetos"), Ativos, Entrada, QStringLiteral("Kedividek/.structura")}) {
             QDir().mkpath(home(rel));
             QMenu *menu = menuFor({rel});
             QVERIFY2(find(menu, QStringLiteral("Pasta da estrutura: protegida")), qPrintable(rel));
@@ -409,7 +409,7 @@ private Q_SLOTS:
     void a01_symlinkAndAncestorCannotBypass()
     {
         createStructure();
-        QVERIFY(QFile::link(home(QStringLiteral("Structura")), home(QStringLiteral("atalho"))));
+        QVERIFY(QFile::link(home(QStringLiteral("Kedividek")), home(QStringLiteral("atalho"))));
         const QString viaLink = QStringLiteral("atalho/10-19 Projetos/11 Ativos");
         QVERIFY(QFileInfo(home(viaLink)).isDir());
         QVERIFY(find(menuFor({viaLink}), QStringLiteral("Pasta da estrutura: protegida")));
@@ -430,7 +430,7 @@ private Q_SLOTS:
         trigger({QStringLiteral("a.pdf")}, QStringLiteral("11 Ativos"));
         QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(home(Ativos + QStringLiteral("/11.01 a.pdf"))), KioTimeout);
         for (const QString &f : {QStringLiteral("registro.toml"), QStringLiteral("historico.log"), QStringLiteral("trava")}) {
-            const QString rel = QStringLiteral("Structura/.structura/") + f;
+            const QString rel = QStringLiteral("Kedividek/.structura/") + f;
             QVERIFY2(QFile::exists(home(rel)), qPrintable(rel));
             QMenu *menu = menuFor({rel});
             QVERIFY2(find(menu, QStringLiteral("Pasta da estrutura: protegida")), qPrintable(rel));
@@ -508,8 +508,8 @@ private Q_SLOTS:
     {
         createStructure();
         touch(QStringLiteral("a.pdf"));
-        QDir().mkpath(home(QStringLiteral("Structura/.structura")));
-        const int fd = ::open(QFile::encodeName(home(QStringLiteral("Structura/.structura/trava"))).constData(), O_CREAT | O_RDWR, 0644);
+        QDir().mkpath(home(QStringLiteral("Kedividek/.structura")));
+        const int fd = ::open(QFile::encodeName(home(QStringLiteral("Kedividek/.structura/trava"))).constData(), O_CREAT | O_RDWR, 0644);
         QVERIFY(fd >= 0);
         QCOMPARE(::flock(fd, LOCK_EX), 0);
         UiFreezeMeter meter;
@@ -570,7 +570,7 @@ private Q_SLOTS:
 
         touch(QStringLiteral("a.pdf"));
         trigger({QStringLiteral("a.pdf")}, QStringLiteral("Completar estrutura (1 pasta(s) faltando)"));
-        QVERIFY(QFileInfo(home(QStringLiteral("Structura/10-19 Projetos/13 Propostas"))).isDir());
+        QVERIFY(QFileInfo(home(QStringLiteral("Kedividek/10-19 Projetos/13 Propostas"))).isDir());
         QVERIFY(!find(menuFor({QStringLiteral("a.pdf")}), QStringLiteral("Completar estrutura (1 pasta(s) faltando)")));
     }
 
@@ -591,6 +591,6 @@ private Q_SLOTS:
     }
 };
 
-QTEST_MAIN(StructuraIntegration)
+QTEST_MAIN(KedividekIntegration)
 
-#include "structura_integration.moc"
+#include "kedividek_integration.moc"

@@ -1,4 +1,4 @@
-//! structura_core: lógica do Structura exposta ao plugin do Dolphin (C++) via `cxx`.
+//! kedividek_core: lógica do Kedividek exposta ao plugin do Dolphin (C++) via `cxx`.
 
 pub mod config;
 pub mod jd;
@@ -7,7 +7,7 @@ pub mod plan;
 
 use std::path::PathBuf;
 
-#[cxx::bridge(namespace = "structura")]
+#[cxx::bridge(namespace = "kedividek")]
 mod ffi {
     /// Estado do espaço de trabalho. Configuração inválida e estrutura ainda
     /// não criada são situações diferentes e o menu trata cada uma à parte.
@@ -46,7 +46,7 @@ mod ffi {
         fn config_file() -> String;
         fn destinations() -> Result<Vec<Destination>>;
         fn init_workspace() -> Result<String>;
-        /// A seleção inclui raiz, área ou categoria do Structura?
+        /// A seleção inclui raiz, área ou categoria do Kedividek?
         fn contains_structural(paths: Vec<String>) -> bool;
         fn plan_file_into(paths: Vec<String>, dest_dir: &str) -> Result<Vec<PlannedMove>>;
         fn plan_assign_id(paths: Vec<String>) -> Result<Vec<PlannedMove>>;

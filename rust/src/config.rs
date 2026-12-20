@@ -1,7 +1,8 @@
-//! Configuração do Structura: raiz do espaço de trabalho e perfil PARA + Johnny.Decimal.
+//! Configuração do Kedividek: raiz do espaço de trabalho e perfil PARA + Johnny.Decimal.
 //!
-//! Arquivo: `$XDG_CONFIG_HOME/structura/config.toml` (padrão `~/.config/structura/config.toml`).
-//! Se o arquivo não existir, vale o perfil padrão com raiz em `~/Structura`.
+//! Arquivo: `$XDG_CONFIG_HOME/kedividek/config.toml` (padrão `~/.config/kedividek/config.toml`).
+//! Enquanto ele não existir, vale o da época do Structura (`structura/config.toml`), se houver.
+//! Se o arquivo não existir, vale o perfil padrão com raiz em `~/Kedividek`.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -47,7 +48,7 @@ pub struct Config {
 }
 
 fn default_root() -> String {
-    "~/Structura".into()
+    "~/Kedividek".into()
 }
 fn default_true() -> bool {
     true
@@ -210,7 +211,7 @@ impl Config {
         for candidate in [root.clone(), resolve(&root)] {
             if candidate == home || candidate == resolve(&home) {
                 return Err(
-                    "root não pode ser a própria pasta pessoal; use uma subpasta, como ~/Structura"
+                    "root não pode ser a própria pasta pessoal; use uma subpasta, como ~/Kedividek"
                         .into(),
                 );
             }
@@ -342,7 +343,20 @@ pub fn config_path() -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| home().join(".config"));
-    base.join("structura").join("config.toml")
+    config_in(&base)
+}
+
+/// O projeto se chamava Structura: quem já tem a configuração antiga continua com ela
+/// até existir a nova, em vez de cair no perfil padrão (e numa raiz diferente).
+// shortcut: lê a pasta antiga sem migrar; remover quando ninguém mais usar a v0.1.x.
+fn config_in(base: &Path) -> PathBuf {
+    let current = base.join("kedividek").join("config.toml");
+    let legacy = base.join("structura").join("config.toml");
+    if !current.exists() && legacy.exists() {
+        legacy
+    } else {
+        current
+    }
 }
 
 pub fn parse(text: &str) -> Result<Config, String> {
@@ -369,7 +383,7 @@ pub fn write_default_if_missing(path: &Path, cfg: &Config) -> Result<(), String>
     }
     let body = toml::to_string_pretty(cfg).map_err(|e| e.to_string())?;
     let text = format!(
-        "# Configuração do Structura. Edite à vontade: o plugin relê o arquivo sozinho.\n\n{body}"
+        "# Configuração do Kedividek. Edite à vontade: o plugin relê o arquivo sozinho.\n\n{body}"
     );
     std::fs::write(path, text).map_err(|e| format!("Não consegui gravar {}: {e}", path.display()))
 }
@@ -445,7 +459,7 @@ mod tests {
     #[test]
     fn a04_rejects_dangerous_roots_and_names() {
         for root in [
-            "Structura",
+            "Kedividek",
             "./x",
             "/",
             "/usr",
@@ -470,7 +484,7 @@ mod tests {
         let dup = "[[areas]]\nrange = 0\nname = \"A\"\ncategories = [{ id = 1, name = \"E\" }]\n\
                    [[areas]]\nrange = 0\nname = \"B\"\ncategories = [{ id = 2, name = \"F\" }]";
         assert!(parse(dup).unwrap_err().contains("Faixa"));
-        assert!(parse("root = \"~/Structura\"").is_ok());
+        assert!(parse("root = \"~/Kedividek\"").is_ok());
         assert!(parse("root = \"/srv/trabalho\"").is_ok());
     }
 
@@ -482,5 +496,21 @@ mod tests {
             cfg.inbox_path(),
             PathBuf::from("/srv/trabalho/00-09 Sistema/01 Entrada")
         );
+    }
+
+    #[test]
+    fn legacy_structura_config_is_used_until_the_new_one_exists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let current = tmp.path().join("kedividek/config.toml");
+        let legacy = tmp.path().join("structura/config.toml");
+        assert_eq!(config_in(tmp.path()), current);
+
+        std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        std::fs::write(&legacy, "").unwrap();
+        assert_eq!(config_in(tmp.path()), legacy);
+
+        std::fs::create_dir_all(current.parent().unwrap()).unwrap();
+        std::fs::write(&current, "").unwrap();
+        assert_eq!(config_in(tmp.path()), current);
     }
 }

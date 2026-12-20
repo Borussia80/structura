@@ -1,6 +1,6 @@
-//! Registro persistente de IDs: o contrato de rastreabilidade do Structura.
+//! Registro persistente de IDs: o contrato de rastreabilidade do Kedividek.
 //!
-//! **Contrato.** Um ID Johnny.Decimal emitido pelo Structura nunca é reutilizado
+//! **Contrato.** Um ID Johnny.Decimal emitido pelo Kedividek nunca é reutilizado
 //! dentro do espaço de trabalho, nem depois que o item muda de categoria, é
 //! arquivado, apagado ou a operação falha. Para isso:
 //!
@@ -13,7 +13,7 @@
 //! **Transação.** O plano (calculado ao abrir o menu ou na pré-visualização) pode
 //! ficar velho. Imediatamente antes de o C++ iniciar os jobs do KIO, `commit`
 //! revalida o plano inteiro contra o disco e o registro, sob uma trava de arquivo
-//! exclusiva — que vale para todos os processos do Structura, não só o Dolphin
+//! exclusiva — que vale para todos os processos do Kedividek, não só o Dolphin
 //! atual. Se algo mudou, nada é executado e o usuário refaz a operação. Se um job
 //! falhar depois do commit, o ID fica queimado (registrado e nunca reutilizado).
 
@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Pasta interna do Structura dentro da raiz (protegida como estrutural).
+/// Pasta interna do Kedividek dentro da raiz (protegida como estrutural).
 pub const DIR: &str = ".structura";
 
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -71,7 +71,7 @@ fn save(cfg: &Config, ledger: &Ledger) -> Result<(), String> {
     let d = dir(cfg);
     let tmp = d.join("registro.toml.tmp");
     let body = format!(
-        "# Registro de IDs do Structura. Não edite: garante que nenhum ID seja reutilizado.\n\n{}",
+        "# Registro de IDs do Kedividek. Não edite: garante que nenhum ID seja reutilizado.\n\n{}",
         toml::to_string_pretty(ledger).map_err(|e| e.to_string())?
     );
     let mut f =
@@ -212,7 +212,7 @@ fn acquire(lock: &File) -> Result<(), String> {
     match lock.try_lock() {
         Ok(()) => Ok(()),
         Err(TryLockError::WouldBlock) => Err(
-            "Outra operação do Structura está em andamento. Nada foi movido; tente de novo em instantes.".into(),
+            "Outra operação do Kedividek está em andamento. Nada foi movido; tente de novo em instantes.".into(),
         ),
         Err(TryLockError::Error(e)) => Err(format!("Não consegui obter a trava do registro: {e}")),
     }
