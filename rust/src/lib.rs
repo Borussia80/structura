@@ -2,8 +2,8 @@
 
 pub mod config;
 pub mod jd;
+pub mod ledger;
 pub mod plan;
-pub mod reserve;
 
 use std::path::PathBuf;
 
@@ -13,13 +13,16 @@ mod ffi {
     /// não criada são situações diferentes e o menu trata cada uma à parte.
     enum State {
         Ready,
+        /// Nenhuma pasta de categoria existe ainda.
         NotInitialized,
+        /// Parte das pastas existe (config ganhou categorias ou pastas foram apagadas).
+        Incomplete,
         ConfigError,
     }
 
     struct Status {
         state: State,
-        /// Texto do erro quando `state == ConfigError`.
+        /// Erro (ConfigError) ou quantas pastas faltam (Incomplete).
         message: String,
     }
 
@@ -47,10 +50,11 @@ mod ffi {
         fn contains_structural(paths: Vec<String>) -> bool;
         fn plan_file_into(paths: Vec<String>, dest_dir: &str) -> Result<Vec<PlannedMove>>;
         fn plan_assign_id(paths: Vec<String>) -> Result<Vec<PlannedMove>>;
-        /// Chamar ao iniciar o job do KIO de cada movimento...
-        fn reserve_target(to: &str);
-        /// ...e ao terminar (com sucesso ou não).
-        fn release_target(to: &str);
+        /// Revalida o plano sob trava (entre processos) e registra os IDs.
+        /// Chamar imediatamente antes de iniciar os jobs do KIO; se falhar, não executar nada.
+        fn commit_plan(plan: &Vec<PlannedMove>) -> Result<String>;
+        /// IDs presentes em mais de um item do espaço de trabalho.
+        fn duplicate_ids() -> Vec<String>;
         /// Chamado pelo plugin de overlay para cada item visível: nunca falha.
         fn overlays_for(path: &str) -> Vec<String>;
     }
@@ -74,19 +78,16 @@ fn moves(v: Vec<plan::Move>) -> Vec<ffi::PlannedMove> {
 }
 
 fn workspace_status() -> ffi::Status {
+    let status = |state, message: String| ffi::Status { state, message };
     match config::load() {
-        Ok(cfg) if plan::is_initialized(&cfg) => ffi::Status {
-            state: ffi::State::Ready,
-            message: String::new(),
+        Ok(cfg) => match plan::readiness(&cfg) {
+            plan::Readiness::Ready => status(ffi::State::Ready, String::new()),
+            plan::Readiness::Missing => status(ffi::State::NotInitialized, String::new()),
+            plan::Readiness::Incomplete { missing } => {
+                status(ffi::State::Incomplete, missing.to_string())
+            }
         },
-        Ok(_) => ffi::Status {
-            state: ffi::State::NotInitialized,
-            message: String::new(),
-        },
-        Err(e) => ffi::Status {
-            state: ffi::State::ConfigError,
-            message: e,
-        },
+        Err(e) => status(ffi::State::ConfigError, e),
     }
 }
 
@@ -127,26 +128,32 @@ fn contains_structural(paths_in: Vec<String>) -> bool {
 
 fn plan_file_into(paths_in: Vec<String>, dest_dir: &str) -> Result<Vec<ffi::PlannedMove>, String> {
     let cfg = config::load()?;
-    plan::plan_file_into(
-        &cfg,
-        &paths(paths_in),
-        dest_dir.as_ref(),
-        &reserve::snapshot(),
-    )
-    .map(moves)
+    plan::plan_file_into(&cfg, &paths(paths_in), dest_dir.as_ref()).map(moves)
 }
 
 fn plan_assign_id(paths_in: Vec<String>) -> Result<Vec<ffi::PlannedMove>, String> {
     let cfg = config::load()?;
-    plan::plan_assign_id(&cfg, &paths(paths_in), &reserve::snapshot()).map(moves)
+    plan::plan_assign_id(&cfg, &paths(paths_in)).map(moves)
 }
 
-fn reserve_target(to: &str) {
-    reserve::reserve(PathBuf::from(to));
+// cxx exige `&Vec` na assinatura exposta ao C++.
+#[allow(clippy::ptr_arg)]
+fn commit_plan(plan_in: &Vec<ffi::PlannedMove>) -> Result<String, String> {
+    let cfg = config::load()?;
+    let moves: Vec<plan::Move> = plan_in
+        .iter()
+        .map(|m| plan::Move {
+            from: PathBuf::from(&m.from),
+            to: PathBuf::from(&m.to),
+        })
+        .collect();
+    ledger::commit(&cfg, &moves)
 }
 
-fn release_target(to: &str) {
-    reserve::release(&PathBuf::from(to));
+fn duplicate_ids() -> Vec<String> {
+    config::load()
+        .map(|cfg| ledger::duplicates(&cfg))
+        .unwrap_or_default()
 }
 
 fn overlays_for(path: &str) -> Vec<String> {

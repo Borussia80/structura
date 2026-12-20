@@ -130,14 +130,100 @@ pub fn expand_tilde(p: &str) -> PathBuf {
     }
 }
 
+/// Resolve links simbólicos do caminho inteiro; se ele ainda não existe, resolve o
+/// ancestral existente mais próximo e acrescenta o resto. Nunca falha.
+pub fn resolve(p: &Path) -> PathBuf {
+    if let Ok(c) = std::fs::canonicalize(p) {
+        return c;
+    }
+    match (p.parent(), p.file_name()) {
+        (Some(parent), Some(name)) if parent != p => resolve(parent).join(name),
+        _ => p.to_path_buf(),
+    }
+}
+
+/// Resolve só os ancestrais: o próprio item, se for um link, continua sendo o link.
+pub fn resolve_parent(p: &Path) -> PathBuf {
+    match (p.parent(), p.file_name()) {
+        (Some(parent), Some(name)) => resolve(parent).join(name),
+        _ => resolve(p),
+    }
+}
+
+/// Pastas do sistema que nunca podem ser raiz do espaço de trabalho.
+const SYSTEM_DIRS: &[&str] = &[
+    "/", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/mnt", "/media", "/opt",
+    "/proc", "/root", "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/var",
+];
+
+fn validate_name(kind: &str, name: &str) -> Result<(), String> {
+    let bad = |why: &str| Err(format!("{kind} \"{name}\": {why}"));
+    if name.trim().is_empty() {
+        return bad("nome vazio");
+    }
+    if name.trim() != name {
+        return bad("não pode começar nem terminar com espaço");
+    }
+    if name == "." || name == ".." || name.starts_with('.') {
+        return bad("não pode começar com ponto");
+    }
+    if name.contains('/') || name.chars().any(|c| c.is_control()) {
+        return bad("não pode conter \"/\" nem caracteres de controle");
+    }
+    if name.chars().count() > 80 {
+        return bad("nome longo demais (máx. 80 caracteres)");
+    }
+    Ok(())
+}
+
 impl Config {
+    /// Raiz como escrita na configuração (com `~` expandido).
     pub fn root_path(&self) -> PathBuf {
         expand_tilde(&self.root)
     }
 
-    /// Valida coerência entre IDs de categoria e faixas de área.
+    /// Raiz física, com links simbólicos resolvidos.
+    pub fn real_root(&self) -> PathBuf {
+        resolve(&self.root_path())
+    }
+
+    /// Valida a configuração: faixas, categorias, nomes e raiz.
     pub fn validate(&self) -> Result<(), String> {
+        use std::path::Component;
+        let root = self.root_path();
+        if !root.is_absolute() {
+            return Err(format!(
+                "root = \"{}\": use um caminho absoluto ou começando com ~/",
+                self.root
+            ));
+        }
+        if root
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+        {
+            return Err(format!(
+                "root = \"{}\": não use \".\" nem \"..\"",
+                self.root
+            ));
+        }
+        let home = home();
+        for candidate in [root.clone(), resolve(&root)] {
+            if candidate == home || candidate == resolve(&home) {
+                return Err(
+                    "root não pode ser a própria pasta pessoal; use uma subpasta, como ~/Structura"
+                        .into(),
+                );
+            }
+            if SYSTEM_DIRS.iter().any(|d| candidate == Path::new(d)) {
+                return Err(format!(
+                    "root = \"{}\": pasta do sistema não pode ser usada",
+                    self.root
+                ));
+            }
+        }
+
         let mut seen = std::collections::HashSet::new();
+        let mut ranges = std::collections::HashSet::new();
         for a in &self.areas {
             if a.range > 9 {
                 return Err(format!(
@@ -145,7 +231,15 @@ impl Config {
                     a.name, a.range
                 ));
             }
+            if !ranges.insert(a.range) {
+                return Err(format!(
+                    "Faixa {0}0-{0}9 usada por mais de uma área",
+                    a.range
+                ));
+            }
+            validate_name("Área", &a.name)?;
             for c in &a.categories {
+                validate_name("Categoria", &c.name)?;
                 if c.id > 99 || c.id / 10 != a.range {
                     return Err(format!(
                         "Categoria {:02} \"{}\" não pertence à área {}",
@@ -183,10 +277,8 @@ impl Config {
             .unwrap_or_else(|| self.root_path())
     }
 
-    /// Categoria configurada exatamente neste caminho. Uma pasta qualquer chamada
-    /// `05 Desenhos` dentro de um projeto NÃO é categoria só pelo prefixo.
-    pub fn category_at(&self, dir: &Path) -> Option<u8> {
-        let rel = dir.strip_prefix(self.root_path()).ok()?;
+    /// Categoria pela posição relativa à raiz (`área/categoria`).
+    fn category_from_rel(&self, rel: &Path) -> Option<u8> {
         let mut parts = rel.components();
         let (Some(area), Some(cat), None) = (parts.next(), parts.next(), parts.next()) else {
             return None;
@@ -202,24 +294,47 @@ impl Config {
         })
     }
 
-    /// Raiz, pastas de área e pastas de categoria: o esqueleto que o plugin não move.
+    /// Comparação só textual, sem acessar o disco (caminho quente dos emblemas).
+    pub fn category_at_lexical(&self, dir: &Path) -> Option<u8> {
+        self.category_from_rel(dir.strip_prefix(self.root_path()).ok()?)
+    }
+
+    /// Categoria configurada neste caminho, resolvendo links simbólicos. Uma pasta
+    /// qualquer chamada `05 Desenhos` dentro de um projeto NÃO é categoria pelo prefixo.
+    pub fn category_at(&self, dir: &Path) -> Option<u8> {
+        self.category_at_lexical(dir).or_else(|| {
+            let real = resolve(dir);
+            self.category_from_rel(real.strip_prefix(self.real_root()).ok()?)
+        })
+    }
+
+    /// Raiz, áreas, categorias, a pasta interna `.structura` e qualquer pasta que
+    /// CONTENHA a raiz: nada disso pode ser movido pelo plugin. Testa o caminho como
+    /// veio, com os ancestrais resolvidos e totalmente resolvido, para que um link
+    /// simbólico não sirva de atalho para contornar a proteção.
     pub fn is_structural(&self, p: &Path) -> bool {
-        let root = self.root_path();
-        if p == root {
-            return true;
-        }
-        let Ok(rel) = p.strip_prefix(&root) else {
-            return false;
-        };
-        let parts: Vec<_> = rel.components().collect();
-        match parts.as_slice() {
-            [area] => self
-                .areas
-                .iter()
-                .any(|a| area.as_os_str() == area_dir_name(a).as_str()),
-            [_, _] => self.category_at(p).is_some(),
-            _ => false,
-        }
+        let roots = [self.root_path(), self.real_root()];
+        let candidates = [p.to_path_buf(), resolve_parent(p), resolve(p)];
+        candidates.iter().any(|c| {
+            roots.iter().any(|root| {
+                if root.starts_with(c) {
+                    return true; // a própria raiz ou um ancestral dela
+                }
+                let Ok(rel) = c.strip_prefix(root) else {
+                    return false;
+                };
+                let parts: Vec<_> = rel.components().collect();
+                match parts.as_slice() {
+                    [first] if first.as_os_str() == crate::ledger::DIR => true,
+                    [area] => self
+                        .areas
+                        .iter()
+                        .any(|a| area.as_os_str() == area_dir_name(a).as_str()),
+                    [_, _] => self.category_from_rel(rel).is_some(),
+                    _ => false,
+                }
+            })
+        })
     }
 }
 
@@ -325,6 +440,39 @@ mod tests {
         assert!(parse("auto_ids = false").is_err());
         let text = "[[areas]]\nrange = 0\nname = \"S\"\ncategories = [{ id = 1, nome = \"x\" }]";
         assert!(parse(text).is_err());
+    }
+
+    // A04: validação semântica de caminhos e nomes.
+    #[test]
+    fn a04_rejects_dangerous_roots_and_names() {
+        for root in [
+            "Structura",
+            "./x",
+            "/",
+            "/usr",
+            "/etc",
+            "~",
+            "~/../outro",
+            "/srv/a/../b",
+        ] {
+            assert!(parse(&format!("root = \"{root}\"")).is_err(), "root {root}");
+        }
+        let area = |name: &str| {
+            format!(
+            "[[areas]]\nrange = 0\nname = \"{name}\"\ncategories = [{{ id = 1, name = \"Entrada\" }}]"
+        )
+        };
+        for name in ["", " x", "a/b", "..", ".oculta", "x\\u0007"] {
+            assert!(parse(&area(name)).is_err(), "área {name:?}");
+        }
+        let cat =
+            "[[areas]]\nrange = 0\nname = \"S\"\ncategories = [{ id = 1, name = \"../fora\" }]";
+        assert!(parse(cat).is_err());
+        let dup = "[[areas]]\nrange = 0\nname = \"A\"\ncategories = [{ id = 1, name = \"E\" }]\n\
+                   [[areas]]\nrange = 0\nname = \"B\"\ncategories = [{ id = 2, name = \"F\" }]";
+        assert!(parse(dup).unwrap_err().contains("Faixa"));
+        assert!(parse("root = \"~/Structura\"").is_ok());
+        assert!(parse("root = \"/srv/trabalho\"").is_ok());
     }
 
     #[test]

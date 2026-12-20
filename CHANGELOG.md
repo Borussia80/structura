@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.2 — bloqueios da auditoria A01–A04 (20/12/2026)
+
+Resposta detalhada: [docs/RESPOSTA_AUDITORIA_V0.1.1.md](docs/RESPOSTA_AUDITORIA_V0.1.1.md).
+
+- **A01:** a proteção estrutural resolve links simbólicos (caminho, ancestrais e raiz) e passa a proteger as pastas que contêm a raiz e a pasta interna `.structura`.
+- **A02:** registro persistente de IDs (`.structura/registro.toml`) e histórico (`historico.log`). Um ID emitido nunca é reutilizado; lacunas não são preenchidas. Com `renumber_on_move = false`, Atribuir ID não troca IDs preservados, e IDs importados são preservados se estiverem livres. O menu avisa sobre IDs duplicados.
+- **A03:** as reservas em memória com expiração foram removidas. A confirmação transacional revalida o plano sob trava de arquivo entre processos imediatamente antes do KIO; um plano obsoleto é recusado sem mover nada.
+- **A04:** validação semântica da raiz e dos nomes, faixas de área únicas, destino revalidado contra a configuração atual e novo estado "estrutura incompleta" com a ação **Completar estrutura**.
+- Prévia de lote em texto simples, com Cancelar como botão padrão e aviso de que Ctrl+Z desfaz um item por vez.
+- Núcleo: 31 testes (antes 21). Requer Rust 1.89 ou mais novo (`File::lock`).
+
 ## 0.1.1 — correções do parecer técnico (20/12/2026)
 
 > Nota de revisão: as alterações abaixo descrevem a intenção do pacote recebido. A [auditoria técnica](docs/AUDIT_V0.1.1.md) identificou limitações remanescentes; esta versão não está homologada.

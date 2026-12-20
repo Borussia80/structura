@@ -11,6 +11,7 @@ auto_id = true
 #   true  → troca o ID (padrão Johnny.Decimal: o ID diz onde o item mora)
 #   false → preserva o ID original, para quando ele é referência permanente
 #           (ex.: número de documento de engenharia citado em outros documentos)
+# Em ambos os casos, um ID emitido nunca é reutilizado (registro em <raiz>/.structura/).
 renumber_on_move = true
 
 # Categoria que funciona como caixa de entrada

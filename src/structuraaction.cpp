@@ -99,11 +99,37 @@ QList<QAction *> StructuraAction::actions(const KFileItemListProperties &fileIte
         return {root};
     }
 
-    // Pastas do esqueleto (raiz, áreas, categorias) não entram em nenhuma ação.
+    // Estrutura incompleta: a configuração ganhou categorias ou pastas foram apagadas.
+    if (status.state == structura::State::Incomplete) {
+        QAction *complete = menu->addAction(QIcon::fromTheme(QStringLiteral("folder-new")),
+                                            QStringLiteral("Completar estrutura (%1 pasta(s) faltando)").arg(toQt(status.message)));
+        connect(complete, &QAction::triggered, this, [this] {
+            guarded([] {
+                structura::init_workspace();
+            });
+        });
+        menu->addSeparator();
+    }
+
+    // IDs duplicados (criados fora do Structura): avisar, sem bloquear o uso.
+    const rust::Vec<rust::String> duplicates = structura::duplicate_ids();
+    if (!duplicates.empty()) {
+        QStringList dup;
+        for (const rust::String &d : duplicates) {
+            dup << toQt(d);
+        }
+        QAction *warn = menu->addAction(QIcon::fromTheme(QStringLiteral("data-warning")),
+                                        QStringLiteral("IDs duplicados: %1").arg(dup.mid(0, 3).join(QStringLiteral(", ")) + (dup.size() > 3 ? QStringLiteral("…") : QString())));
+        warn->setEnabled(false);
+        warn->setToolTip(QStringLiteral("Itens diferentes com o mesmo ID: %1. Renomeie um deles.").arg(dup.join(QStringLiteral(", "))));
+        menu->addSeparator();
+    }
+
+    // Pastas do esqueleto (raiz, áreas, categorias) e o que as contém não entram em nenhuma ação.
     if (structura::contains_structural(toRust(paths))) {
         QAction *info = menu->addAction(QIcon::fromTheme(QStringLiteral("object-locked")), QStringLiteral("Pasta da estrutura: protegida"));
         info->setEnabled(false);
-        info->setToolTip(QStringLiteral("Raiz, áreas e categorias não são movidas pelo Structura. Para alterá-las, edite a configuração."));
+        info->setToolTip(QStringLiteral("Raiz, áreas, categorias e as pastas que contêm o espaço de trabalho não são movidas pelo Structura. Para alterá-las, edite a configuração."));
         menu->addSeparator();
         addWorkspaceShortcuts(menu);
         return {root};
@@ -208,10 +234,13 @@ void StructuraAction::runPlan(const Plan &plan, QWidget *window, const QString &
         if (lines.size() > PreviewLines) {
             summary += QStringLiteral("\n… e mais %1").arg(lines.size() - PreviewLines);
         }
+        summary += QStringLiteral("\n\nCtrl+Z desfaz um item por vez.");
 
         QMessageBox box(window);
         box.setIcon(QMessageBox::Question);
         box.setWindowTitle(title);
+        // Nomes de arquivo nunca são interpretados como HTML/rich text.
+        box.setTextFormat(Qt::PlainText);
         box.setText(QStringLiteral("%1 itens serão movidos ou renomeados:").arg(lines.size()));
         box.setInformativeText(summary);
         if (lines.size() > PreviewLines) {
@@ -219,23 +248,23 @@ void StructuraAction::runPlan(const Plan &plan, QWidget *window, const QString &
         }
         box.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
         box.button(QMessageBox::Ok)->setText(QStringLiteral("Confirmar"));
-        box.setDefaultButton(QMessageBox::Ok);
+        box.setDefaultButton(QMessageBox::Cancel);
+        box.setEscapeButton(QMessageBox::Cancel);
         if (box.exec() != QMessageBox::Ok) {
             return;
         }
     }
 
+    // Confirmação transacional: revalida o plano contra o disco e o registro de IDs,
+    // sob trava exclusiva entre processos, e registra os IDs emitidos. Se a pasta
+    // mudou desde a pré-visualização, lança rust::Error e NADA é executado.
+    structura::commit_plan(plan);
+
     // Cada movimento vira um KIO::CopyJob: progresso, tratamento de erro,
     // movimento entre partições e Ctrl+Z (FileUndoManager) de graça.
-    // O destino fica reservado no núcleo até o job terminar, para que um plano
-    // feito enquanto isso não escolha o mesmo ID.
+    // Se um job falhar, o ID já registrado fica queimado (nunca é reutilizado).
     for (const structura::PlannedMove &m : plan) {
-        const QString to = toQt(m.to);
-        structura::reserve_target(m.to);
-        KIO::CopyJob *job = KIO::moveAs(QUrl::fromLocalFile(toQt(m.from)), QUrl::fromLocalFile(to));
-        connect(job, &KJob::result, job, [to] {
-            structura::release_target(toRust(to));
-        });
+        KIO::CopyJob *job = KIO::moveAs(QUrl::fromLocalFile(toQt(m.from)), QUrl::fromLocalFile(toQt(m.to)));
         if (window) {
             KJobWidgets::setWindow(job, window);
         }

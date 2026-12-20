@@ -5,7 +5,7 @@
 <p align="center"><strong>Organize seus arquivos com PARA e Johnny.Decimal, diretamente no Dolphin</strong></p>
 
 <p align="center">
-  <a href="#sobre-o-structura"><img alt="MVP v0.1.1 experimental" src="https://img.shields.io/badge/MVP-v0.1.1-176b94?style=flat-square"></a>
+  <a href="#sobre-o-structura"><img alt="MVP v0.1.2 experimental" src="https://img.shields.io/badge/MVP-v0.1.2-176b94?style=flat-square"></a>
   <a href="rust/Cargo.toml"><img alt="Núcleo em Rust" src="https://img.shields.io/badge/n%C3%BAcleo-Rust-b7410e?style=flat-square"></a>
   <a href="CMakeLists.txt"><img alt="Integração KDE Frameworks 6" src="https://img.shields.io/badge/integra%C3%A7%C3%A3o-KF6-3daee9?style=flat-square"></a>
   <a href="https://github.com/Borussia80/structura/actions/workflows/ci.yml"><img alt="CI Fedora e KF6" src="https://img.shields.io/badge/CI-Fedora%2044-277da3?style=flat-square"></a>
@@ -26,7 +26,7 @@ O objetivo é reduzir o esforço de arquivamento sem substituir o gerenciador de
 
 *Native KDE Dolphin plugin for file organization using PARA and Johnny.Decimal, built with Rust, C++ and KDE Frameworks 6.*
 
-> **Situação: MVP v0.1.1 experimental, em revisão.** O núcleo contém 21 testes de lógica. A CI da v0.1.0 passou em Fedora 44/KF6; a versão 0.1.1 requer nova CI e homologação no Dolphin/Plasma 6 real. A [auditoria técnica](docs/AUDIT_V0.1.1.md) identificou bloqueios de aceite ainda em aberto. Consulte [Validação](#validação) antes de utilizar o plugin com dados reais.
+> **Situação: MVP v0.1.2 experimental, em revisão.** A v0.1.2 resolve os bloqueios A01–A04 da [auditoria técnica](docs/AUDIT_V0.1.1.md) — veja a [resposta à auditoria](docs/RESPOSTA_AUDITORIA_V0.1.1.md). O núcleo tem 31 testes e a CI compila e instala os plugins em Fedora 44/KF6. Falta a homologação no Dolphin/Plasma 6 real; consulte [Validação](#validação) antes de usar o plugin com dados reais.
 
 ![Etapas da organização: capturar, classificar, numerar e mover](docs/assets/readme/processo.svg)
 
@@ -52,13 +52,16 @@ O objetivo é reduzir o esforço de arquivamento sem substituir o gerenciador de
 | Ação | Comportamento no MVP |
 |---|---|
 | Criar estrutura PARA + Johnny.Decimal | Cria a árvore inicial em `~/Structura` (ou raiz configurada) e o arquivo de configuração, quando ausente |
+| Completar estrutura | Aparece quando faltam pastas de categoria (configuração ampliada ou pastas apagadas) e cria só as que faltam |
 | Arquivar em → área → categoria | Planeja a movimentação e, com `auto_id = true`, atribui ID na categoria de destino |
 | Mover para a Entrada | Move para a categoria de triagem e, por padrão, remove o prefixo de ID reconhecido |
-| Atribuir ID Johnny.Decimal | Numera os itens elegíveis no lugar; não renumera os que já têm ID da categoria |
+| Atribuir ID Johnny.Decimal | Numera os itens elegíveis no lugar; não renumera os que já têm ID da categoria, nem IDs preservados quando `renumber_on_move = false` |
 | Abrir espaço de trabalho | Abre a raiz configurada |
 | Configurar Structura… | Abre o TOML no aplicativo associado |
 
 O KIO é responsável pelas operações de arquivo, progresso, erro e registro para desfazer. Em operações com vários itens, o desfazer funciona por movimento; a operação em lote não é atômica.
+
+Lotes com dois ou mais movimentos mostram uma prévia em texto simples, com **Cancelar** como botão padrão. Antes de executar, o plano é revalidado (veja [Contrato de IDs](#contrato-de-ids)); se a pasta mudou desde a prévia, nada é movido. Quando há itens diferentes com o mesmo ID, o menu exibe o aviso **IDs duplicados**.
 
 ### Emblemas
 
@@ -91,9 +94,23 @@ O perfil inicial combina faixas de área e categorias de dois dígitos. Um ID de
     └── 41 Concluídos/
 ```
 
-A v0.1.1 adiciona proteção das pastas estruturais por caminho, prévia para planos com pelo menos dois movimentos, distinção de configuração inválida e reservas de destinos por processo. Essas proteções possuem limitações documentadas na [auditoria técnica](docs/AUDIT_V0.1.1.md).
+Pastas protegidas: a raiz, as áreas, as categorias, a pasta interna `.structura` e qualquer pasta que **contenha** a raiz. A verificação resolve links simbólicos, então um atalho para a raiz não contorna a proteção. Uma pasta só é categoria se estiver no caminho configurado (`raiz/área/categoria`); subpastas numeradas, como `11.01 Brava/05 Desenhos`, são pastas comuns.
 
 A configuração local fica em `$XDG_CONFIG_HOME/structura/config.toml` (por padrão, `~/.config/structura/config.toml`). A raiz, o perfil, a Entrada e a numeração automática são configuráveis; veja [config.example.toml](config.example.toml). O plugin relê a configuração quando sua data de modificação muda.
+
+A configuração é validada antes do uso: a raiz precisa ser absoluta (ou começar com `~/`), sem `.`/`..`, e não pode ser a pasta pessoal nem uma pasta do sistema; nomes de área e categoria não podem estar vazios, conter `/`, começar com ponto ou ter caracteres de controle; cada faixa de área pode ser usada uma vez; chaves desconhecidas são erro. Uma configuração inválida aparece no menu com a mensagem de erro.
+
+### Contrato de IDs
+
+**Um ID emitido pelo Structura nunca é reutilizado no espaço de trabalho** — nem depois que o item muda de categoria, é arquivado ou apagado, nem se a operação falhar.
+
+- `<raiz>/.structura/registro.toml` guarda o maior ID já emitido em cada categoria. Um novo ID é sempre maior que esse valor e que qualquer ID presente no disco; lacunas não são preenchidas.
+- `<raiz>/.structura/historico.log` registra cada ID emitido ou preservado: data (UTC), operação, ID, nome e origem.
+- Antes de cada execução, o plano é revalidado contra o disco e o registro sob **trava de arquivo exclusiva**, que vale para todos os processos do Structura. Se outro processo emitiu o ID, se o destino já existe ou se a origem sumiu, a operação é recusada sem mover nada.
+- Se um movimento falhar depois da confirmação, o ID fica queimado: consta no histórico e não volta a ser emitido.
+- Com `renumber_on_move = false`, o ID acompanha o item entre categorias e na Entrada. Um ID importado é preservado se estiver livre; se outro item já o usa, a operação é recusada.
+
+Não edite `.structura/` à mão. Ferramentas externas que criem itens numerados não participam da trava; as duplicatas que elas causarem aparecem no aviso **IDs duplicados**.
 
 ## Executar
 
@@ -144,7 +161,7 @@ O caminho de plugins pode variar conforme a distribuição e arquitetura. Feche 
 | Retorno à Entrada | `41.01 Proposta.pdf` | `01 Entrada/Proposta.pdf` |
 | Conflito nominal na Entrada | `Nota.pdf` já existe | `Nota (2).pdf` |
 
-Os números ilustram uma categoria de exemplo; a numeração real depende dos IDs existentes. `renumber_on_move = false` mantém o prefixo durante a transferência, mas ainda não garante unicidade global, não impede reatribuição manual e pode reutilizar o ID na origem. **Não usar como identificador permanente de engenharia** até resolver a auditoria.
+Os números ilustram uma categoria de exemplo; a numeração real depende do [registro de IDs](#contrato-de-ids). Com `renumber_on_move = false`, a transferência mantém o prefixo (`41 Concluídos/11.01 Proposta.pdf`), e `11.01` não volta a ser emitido na categoria 11.
 
 ## Fluxo de trabalho
 
@@ -161,9 +178,9 @@ Os números ilustram uma categoria de exemplo; a numeração real depende dos ID
 
 ```text
 rust/src/config.rs        configuração TOML, validação e cache
-rust/src/jd.rs            interpretação, formatação e seleção de IDs
+rust/src/jd.rs            interpretação e formatação de IDs
 rust/src/plan.rs          planejamento de operações e regras de emblemas
-rust/src/reserve.rs       reservas de destinos em memória durante jobs KIO
+rust/src/ledger.rs        registro persistente de IDs, trava e confirmação transacional
 rust/src/lib.rs           API Rust exposta por cxx
 src/structuraaction.*     menu de contexto e execução das operações via KIO
 src/structuraoverlay.*    integração dos emblemas de ícones
@@ -182,15 +199,15 @@ O núcleo Rust é independente da interface. O C++ orquestra as operações reai
 cargo test --locked --manifest-path rust/Cargo.toml
 ```
 
-O código do núcleo reúne 21 testes de IDs, conflitos de nomes, entrada, troca de categoria, emblemas e validação da configuração.
+O núcleo reúne 31 testes: IDs, conflitos de nomes, Entrada, troca de categoria, emblemas, validação da configuração e regressões de cada bloqueio da auditoria (`a01_*` a `a04_*` em `plan.rs` e `config.rs`), inclusive links simbólicos, ID preservado e não reutilizado, plano obsoleto e oito confirmações concorrentes.
 
 | Verificação | Estado |
 |---|---|
-| Núcleo Rust | 21 testes declarados; executar CI da v0.1.1 |
-| Compilação e instalação em staging KF6 | CI da v0.1.0 aprovada; nova execução para v0.1.1 em [GitHub Actions](https://github.com/Borussia80/structura/actions) |
+| Núcleo Rust | 31 testes, executados na CI |
+| Compilação e instalação em staging KF6 | CI em Fedora 44 ([GitHub Actions](https://github.com/Borussia80/structura/actions)) |
+| Plugin carregado (KF5/Qt5, offscreen) | Menu, prévia, confirmação, KIO, links simbólicos, estrutura incompleta e configuração inválida exercitados num programa de teste |
 | Carregamento no Dolphin/Plasma 6 real | Pendente de homologação |
-| Criação, arquivamento em lote, conflitos e desfazer em KDE real | Pendente de homologação |
-| Segurança de pastas estruturais e concorrência na atribuição de IDs | Melhorias parciais na v0.1.1; bloqueios de aceite permanecem ([auditoria](docs/AUDIT_V0.1.1.md)) |
+| Arquivamento em lote, conflitos e desfazer em KDE real | Pendente de homologação |
 
 A CI não comprova, por si só, o funcionamento visual dos plugins ou a segurança de todas as operações de arquivo.
 
@@ -198,8 +215,8 @@ A CI não comprova, por si só, o funcionamento visual dos plugins ou a seguran�
 
 | Versão | Escopo |
 |---|---|
-| v0.1.1 (MVP) | Estrutura PARA + Johnny.Decimal; correções parciais do parecer; menu, proteção lexical, reservas, prévia de lotes e configuração TOML |
-| v0.2 | Completar proteção de pastas e resolução canônica, concorrência dos IDs, rastreabilidade e validação em Dolphin/KF6 |
+| v0.1.2 (MVP) | Estrutura PARA + Johnny.Decimal; menu, proteção com links resolvidos, registro persistente de IDs, confirmação transacional, prévia de lotes e configuração TOML validada |
+| v0.2 | Homologação em Dolphin/Plasma 6, testes de integração do plugin na CI, desfazer de lote |
 | v0.3 | Configuração gráfica nativa, pesquisa e destinos recentes/favoritos, assistente de configuração |
 | v1.0 | Pacote RPM, internacionalização, documentação e validação de distribuição |
 
@@ -209,6 +226,7 @@ As versões futuras são uma proposta de evolução, não funcionalidades implem
 
 - [CHANGELOG.md](CHANGELOG.md) — alterações por versão
 - [docs/AUDIT_V0.1.1.md](docs/AUDIT_V0.1.1.md) — parecer de auditoria e bloqueios de aceite
+- [docs/RESPOSTA_AUDITORIA_V0.1.1.md](docs/RESPOSTA_AUDITORIA_V0.1.1.md) — como cada bloqueio foi resolvido e testado
 - [config.example.toml](config.example.toml) — parâmetros, áreas e categorias
 - [rust/src/config.rs](rust/src/config.rs) — formato e validação da configuração
 - [rust/src/jd.rs](rust/src/jd.rs) — regras de numeração
@@ -219,6 +237,6 @@ As versões futuras são uma proposta de evolução, não funcionalidades implem
 
 ## Aviso e licença
 
-**Uso experimental.** Teste com dados descartáveis e mantenha cópia de segurança antes de organizar arquivos reais. O MVP opera apenas com arquivos locais, não trata nomes não UTF-8, contém textos fixos em português e não oferece desfazer atômico de lotes. A v0.1.1 reduz alguns riscos, mas ainda não garante proteção por identidade física de caminho, unicidade dos IDs ou segurança em operações concorrentes. Não mesclar sem resolver os bloqueios descritos na auditoria.
+**Uso experimental.** Teste com dados descartáveis e mantenha cópia de segurança antes de organizar arquivos reais. O MVP opera apenas com arquivos locais, não trata nomes não UTF-8, contém textos fixos em português e não oferece desfazer atômico de lotes. A trava de arquivo depende de `flock`, que pode não ser respeitada em alguns sistemas de arquivos de rede. Não mesclar antes da homologação no Dolphin real.
 
 Distribuído sob a licença **GPL-3.0-or-later**; consulte [LICENSE](LICENSE).
