@@ -10,6 +10,8 @@
 #include <QStringList>
 #include <QVariantList>
 
+#include <functional>
+
 class QAction;
 class QMenu;
 class QWidget;
@@ -24,10 +26,12 @@ public:
 
 private:
     void addFileIntoMenu(QMenu *menu, const QStringList &paths, QWidget *window);
-    void fileInto(const QStringList &paths, const QString &destination, QWidget *window);
-    void assignIds(const QStringList &paths, QWidget *window);
-    void initWorkspace(QWidget *window);
+    void addWorkspaceShortcuts(QMenu *menu);
+
+    // Executa `body`; qualquer rust::Error vira mensagem de erro no Dolphin.
+    // Nenhuma exceção pode escapar para o laço de eventos do Qt: derrubaria o Dolphin.
+    void guarded(const std::function<void()> &body);
 
     template<typename Plan>
-    void runPlan(const Plan &plan, QWidget *window);
+    void runPlan(const Plan &plan, QWidget *window, const QString &title);
 };

@@ -7,6 +7,12 @@ root = "~/Structura"
 # Ao arquivar numa categoria, já atribui o próximo ID (11.04 Nome)
 auto_id = true
 
+# Ao transferir um item que já tem ID para outra categoria:
+#   true  → troca o ID (padrão Johnny.Decimal: o ID diz onde o item mora)
+#   false → preserva o ID original, para quando ele é referência permanente
+#           (ex.: número de documento de engenharia citado em outros documentos)
+renumber_on_move = true
+
 # Categoria que funciona como caixa de entrada
 inbox = 1
 

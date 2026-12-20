@@ -10,6 +10,7 @@ use std::time::SystemTime;
 
 /// Categoria Johnny.Decimal, por exemplo `11 Ativos`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Category {
     pub id: u8,
     pub name: String,
@@ -17,6 +18,7 @@ pub struct Category {
 
 /// Área Johnny.Decimal (faixa de 10), por exemplo `10-19 Projetos` (range = 1).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Area {
     pub range: u8,
     pub name: String,
@@ -24,6 +26,7 @@ pub struct Area {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Config {
     /// Raiz do espaço de trabalho; aceita `~`.
     #[serde(default = "default_root")]
@@ -31,6 +34,11 @@ pub struct Config {
     /// Ao arquivar numa categoria, já atribui o próximo ID (ex.: `11.04 Nome`).
     #[serde(default = "default_true")]
     pub auto_id: bool,
+    /// Ao transferir um item que já tem ID para outra categoria:
+    /// `true` (padrão Johnny.Decimal) troca o ID; `false` preserva o ID original,
+    /// para quando ele é referência permanente (ex.: documento de engenharia).
+    #[serde(default = "default_true")]
+    pub renumber_on_move: bool,
     /// Categoria que funciona como caixa de entrada (itens sem triagem).
     #[serde(default = "default_inbox")]
     pub inbox: u8,
@@ -91,6 +99,7 @@ impl Default for Config {
         Config {
             root: default_root(),
             auto_id: true,
+            renumber_on_move: true,
             inbox: default_inbox(),
             areas: default_areas(),
         }
@@ -172,6 +181,45 @@ impl Config {
     pub fn inbox_path(&self) -> PathBuf {
         self.category_path(self.inbox)
             .unwrap_or_else(|| self.root_path())
+    }
+
+    /// Categoria configurada exatamente neste caminho. Uma pasta qualquer chamada
+    /// `05 Desenhos` dentro de um projeto NÃO é categoria só pelo prefixo.
+    pub fn category_at(&self, dir: &Path) -> Option<u8> {
+        let rel = dir.strip_prefix(self.root_path()).ok()?;
+        let mut parts = rel.components();
+        let (Some(area), Some(cat), None) = (parts.next(), parts.next(), parts.next()) else {
+            return None;
+        };
+        self.areas.iter().find_map(|a| {
+            if area.as_os_str() != area_dir_name(a).as_str() {
+                return None;
+            }
+            a.categories
+                .iter()
+                .find(|c| cat.as_os_str() == category_dir_name(c).as_str())
+                .map(|c| c.id)
+        })
+    }
+
+    /// Raiz, pastas de área e pastas de categoria: o esqueleto que o plugin não move.
+    pub fn is_structural(&self, p: &Path) -> bool {
+        let root = self.root_path();
+        if p == root {
+            return true;
+        }
+        let Ok(rel) = p.strip_prefix(&root) else {
+            return false;
+        };
+        let parts: Vec<_> = rel.components().collect();
+        match parts.as_slice() {
+            [area] => self
+                .areas
+                .iter()
+                .any(|a| area.as_os_str() == area_dir_name(a).as_str()),
+            [_, _] => self.category_at(p).is_some(),
+            _ => false,
+        }
     }
 }
 
@@ -270,6 +318,13 @@ mod tests {
             cfg.category_path(23).unwrap().file_name().unwrap(),
             "23 Milet Consultoria"
         );
+    }
+
+    #[test]
+    fn typos_are_errors_not_silently_ignored() {
+        assert!(parse("auto_ids = false").is_err());
+        let text = "[[areas]]\nrange = 0\nname = \"S\"\ncategories = [{ id = 1, nome = \"x\" }]";
+        assert!(parse(text).is_err());
     }
 
     #[test]

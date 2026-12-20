@@ -1,6 +1,6 @@
 //! Regras de nomes Johnny.Decimal.
 //!
-//! - Categoria: `11 Ativos`
+//! - Categoria: `11 Ativos` (reconhecida pelo caminho na config, ver `Config::category_at`)
 //! - Item:      `11.04 Proposta Brava`
 
 use std::collections::HashSet;
@@ -11,16 +11,6 @@ fn two_digits(b: &[u8]) -> Option<u8> {
     match b {
         [a, b] if a.is_ascii_digit() && b.is_ascii_digit() => Some((a - b'0') * 10 + (b - b'0')),
         _ => None,
-    }
-}
-
-/// `"11 Ativos"` → `Some(11)`. Pastas de área (`10-19 Projetos`) não casam.
-pub fn category_of_dir(name: &str) -> Option<u8> {
-    let b = name.as_bytes();
-    if b.len() >= 4 && b[2] == b' ' {
-        two_digits(&b[..2])
-    } else {
-        None
     }
 }
 
@@ -75,15 +65,6 @@ pub fn next_id(used: &HashSet<u8>) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn categories() {
-        assert_eq!(category_of_dir("11 Ativos"), Some(11));
-        assert_eq!(category_of_dir("01 Entrada"), Some(1));
-        assert_eq!(category_of_dir("10-19 Projetos"), None);
-        assert_eq!(category_of_dir("11.01 Coisa"), None);
-        assert_eq!(category_of_dir("Fotos"), None);
-    }
 
     #[test]
     fn ids() {
