@@ -531,7 +531,7 @@ private Q_SLOTS:
         f.close();
         const QByteArray anchor = "name = \"Em espera\"";
         QVERIFY(body.contains(anchor));
-        body.replace(anchor, anchor + "\n\n[[areas.categories]]\nid = 13\nname = \"Propostas\"");
+        body.replace(anchor, QByteArray(anchor + "\n\n[[areas.categories]]\nid = 13\nname = \"Propostas\""));
         writeConfig(body);
 
         touch(QStringLiteral("a.pdf"));
