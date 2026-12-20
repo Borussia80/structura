@@ -1,0 +1,55 @@
+# ~/.config/structura/config.toml
+# Todos os campos são opcionais; o que faltar usa o padrão.
+
+# Raiz do espaço de trabalho (aceita ~)
+root = "~/Structura"
+
+# Ao arquivar numa categoria, já atribui o próximo ID (11.04 Nome)
+auto_id = true
+
+# Ao transferir um item que já tem ID para outra categoria:
+#   true  → troca o ID (padrão Johnny.Decimal: o ID diz onde o item mora)
+#   false → preserva o ID original, para quando ele é referência permanente
+#           (ex.: número de documento de engenharia citado em outros documentos)
+# Em ambos os casos, um ID emitido nunca é reutilizado (registro em <raiz>/.structura/).
+renumber_on_move = true
+
+# Categoria que funciona como caixa de entrada
+inbox = 1
+
+# Áreas: range N = faixa N0–N9. Cada categoria precisa estar dentro da faixa da área.
+[[areas]]
+range = 0
+name = "Sistema"
+categories = [{ id = 1, name = "Entrada" }]
+
+[[areas]]
+range = 1
+name = "Projetos"
+categories = [
+    { id = 11, name = "Ativos" },
+    { id = 12, name = "Em espera" },
+]
+
+[[areas]]
+range = 2
+name = "Áreas"
+categories = [
+    { id = 21, name = "Trabalho" },
+    { id = 22, name = "Pessoal" },
+    { id = 23, name = "Milet Consultoria" },
+]
+
+[[areas]]
+range = 3
+name = "Recursos"
+categories = [
+    { id = 31, name = "Referências" },
+    { id = 32, name = "Modelos" },
+    { id = 33, name = "Normas (ISA, IEC, API)" },
+]
+
+[[areas]]
+range = 4
+name = "Arquivo"
+categories = [{ id = 41, name = "Concluídos" }]
