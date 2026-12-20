@@ -4,6 +4,14 @@
 
 - Testes de integração (`tests/structura_integration.cpp`, QtTest): carregam os dois plugins compilados e cobrem carregamento e metadados, menu de contexto, emblemas, prévia de lote (confirmar e cancelar), movimentação pelo KIO, Ctrl+Z e regressões A01–A04. Rodam na CI em Fedora 44/KF6 (`ctest`, offscreen, com sessão D-Bus). O teste não é instalado.
 - **Corrigido o congelamento da interface com a trava ocupada.** A trava do registro passa a ser tentada uma única vez (`try_lock`, sem laço de espera nem teto de 5 s). Ocupada, a operação é recusada na hora com "Outra operação do Structura está em andamento", antes de ler ou gravar o registro: nada é movido e nenhum ID é consumido. Interface parada sob contenção: de ~5.000 ms para ~20 ms (resolução da medição). Sem thread, timer ou dependência nova; a ponte C++ não mudou.
+- **Parecer Codex B01–B06** ([docs/RESPOSTA_PARECER_CODEX.md](docs/RESPOSTA_PARECER_CODEX.md)):
+  - **B01:** tudo dentro de `.structura` (registro, histórico, trava) é protegido, inclusive por atalho ou link.
+  - **B02:** categoria ou área que seja link para fora da raiz deixa de ser destino; o confinamento físico é verificado no plano e na confirmação.
+  - **B03:** um arquivo de fora com ID (importação) só mantém o ID se ele for maior que o registro; ID já emitido não volta por importação, nem em importações simultâneas.
+  - **B04:** se alguma categoria não puder ser lida por inteiro, nenhum ID é emitido; nomes não UTF-8 com ID também contam.
+  - **B05:** se o histórico falhar, a operação é recusada e a mensagem informa os IDs que ficaram reservados sem histórico (o contrato de não reutilizar vale).
+  - **B06:** medido, sem mudança: com ~3.800 itens, abrir o menu ~3 ms, confirmar ~4 ms, emblema ~0,001 ms (`cargo test --release -- --ignored --nocapture b06`).
+  - Testes: 40 do núcleo (+1 de desempenho opcional) e 22 de integração.
 
 ## 0.1.2 — bloqueios da auditoria A01–A04 (20/12/2026)
 

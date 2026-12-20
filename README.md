@@ -94,7 +94,7 @@ O perfil inicial combina faixas de área e categorias de dois dígitos. Um ID de
     └── 41 Concluídos/
 ```
 
-Pastas protegidas: a raiz, as áreas, as categorias, a pasta interna `.structura` e qualquer pasta que **contenha** a raiz. A verificação resolve links simbólicos, então um atalho para a raiz não contorna a proteção. Uma pasta só é categoria se estiver no caminho configurado (`raiz/área/categoria`); subpastas numeradas, como `11.01 Brava/05 Desenhos`, são pastas comuns.
+Pastas protegidas: a raiz, as áreas, as categorias, a pasta interna `.structura` com tudo o que há nela e qualquer pasta que **contenha** a raiz. Uma categoria ou área que seja link simbólico para fora da raiz não é aceita como destino. A verificação resolve links simbólicos, então um atalho para a raiz não contorna a proteção. Uma pasta só é categoria se estiver no caminho configurado (`raiz/área/categoria`); subpastas numeradas, como `11.01 Brava/05 Desenhos`, são pastas comuns.
 
 A configuração local fica em `$XDG_CONFIG_HOME/structura/config.toml` (por padrão, `~/.config/structura/config.toml`). A raiz, o perfil, a Entrada e a numeração automática são configuráveis; veja [config.example.toml](config.example.toml). O plugin relê a configuração quando sua data de modificação muda.
 
@@ -108,7 +108,8 @@ A configuração é validada antes do uso: a raiz precisa ser absoluta (ou come�
 - `<raiz>/.structura/historico.log` registra cada ID emitido ou preservado: data (UTC), operação, ID, nome e origem.
 - Antes de cada execução, o plano é revalidado contra o disco e o registro sob **trava de arquivo exclusiva**, que vale para todos os processos do Structura. Se outro processo emitiu o ID, se o destino já existe ou se a origem sumiu, a operação é recusada sem mover nada. Se a trava estiver ocupada, a operação é recusada na hora, sem espera, e nenhum ID é consumido; basta tentar de novo.
 - Se um movimento falhar depois da confirmação, o ID fica queimado: consta no histórico e não volta a ser emitido.
-- Com `renumber_on_move = false`, o ID acompanha o item entre categorias e na Entrada. Um ID importado é preservado se estiver livre; se outro item já o usa, a operação é recusada.
+- Com `renumber_on_move = false`, o ID acompanha o item entre categorias e na Entrada. Um arquivo **de fora** do espaço de trabalho com ID (importação) só mantém o ID se ele for maior que o último emitido na categoria e ninguém mais o usar; caso contrário, a operação é recusada.
+- Se alguma categoria não puder ser lida por inteiro, nenhum ID é emitido. Se o histórico não puder ser gravado, a operação é recusada e a mensagem informa os IDs que ficaram reservados.
 
 Não edite `.structura/` à mão. Ferramentas externas que criem itens numerados não participam da trava; as duplicatas que elas causarem aparecem no aviso **IDs duplicados**.
 
@@ -199,13 +200,13 @@ O núcleo Rust é independente da interface. O C++ orquestra as operações reai
 cargo test --locked --manifest-path rust/Cargo.toml
 ```
 
-O núcleo reúne 32 testes: IDs, conflitos de nomes, Entrada, troca de categoria, emblemas, validação da configuração e regressões de cada bloqueio da auditoria (`a01_*` a `a04_*` em `plan.rs` e `config.rs`), inclusive links simbólicos, ID preservado e não reutilizado, plano obsoleto e oito confirmações concorrentes.
+O núcleo reúne 40 testes (mais um de desempenho opcional, `b06_*`): IDs, conflitos de nomes, Entrada, troca de categoria, emblemas, validação da configuração e regressões de cada bloqueio da auditoria (`a01_*` a `a04_*` e `b01_*` a `b05_*` em `plan.rs` e `config.rs`), inclusive links simbólicos, ID preservado e não reutilizado, plano obsoleto e oito confirmações concorrentes.
 
 | Verificação | Estado |
 |---|---|
-| Núcleo Rust | 32 testes, executados na CI |
+| Núcleo Rust | 40 testes, executados na CI |
 | Compilação e instalação em staging KF6 | CI em Fedora 44 ([GitHub Actions](https://github.com/Borussia80/structura/actions)) |
-| Plugins KF6 carregados (integração) | 20 testes em `tests/structura_integration.cpp`, executados na CI com `ctest`: carregamento, menu, emblemas, prévia (confirmar e cancelar), KIO, desfazer e regressões A01–A04 |
+| Plugins KF6 carregados (integração) | 22 testes em `tests/structura_integration.cpp`, executados na CI com `ctest`: carregamento, menu, emblemas, prévia (confirmar e cancelar), KIO, desfazer e regressões A01–A04, B01 e B02 |
 | Responsividade com a trava ocupada | Medida na integração: recusa imediata, interface parada < 250 ms (~20 ms) |
 | Carregamento no Dolphin/Plasma 6 real | Pendente de homologação |
 | Arquivamento em lote, conflitos e desfazer em KDE real | Pendente de homologação |
@@ -228,6 +229,7 @@ As versões futuras são uma proposta de evolução, não funcionalidades implem
 - [CHANGELOG.md](CHANGELOG.md) — alterações por versão
 - [docs/AUDIT_V0.1.1.md](docs/AUDIT_V0.1.1.md) — parecer de auditoria e bloqueios de aceite
 - [docs/RESPOSTA_AUDITORIA_V0.1.1.md](docs/RESPOSTA_AUDITORIA_V0.1.1.md) — como cada bloqueio foi resolvido e testado
+- [docs/RESPOSTA_PARECER_CODEX.md](docs/RESPOSTA_PARECER_CODEX.md) — correção e testes dos achados B01–B06
 - [docs/REVISAO_CONTEXT7_PONYTAIL.md](docs/REVISAO_CONTEXT7_PONYTAIL.md) — APIs conferidas com a documentação atual, auditoria Ponytail e inventário de atalhos
 - [AGENTS.md](AGENTS.md) — regras para agentes de código (estilo Ponytail)
 - [config.example.toml](config.example.toml) — parâmetros, áreas e categorias

@@ -84,32 +84,46 @@ fn save(cfg: &Config, ledger: &Ledger) -> Result<(), String> {
 }
 
 /// Itens numerados presentes no disco, em todas as categorias configuradas
-/// (filhos diretos). Chave: (categoria, número).
-pub fn workspace_ids(cfg: &Config) -> HashMap<(u8, u8), Vec<PathBuf>> {
+/// (filhos diretos). Chave: (categoria, número). Se alguma categoria existente não
+/// puder ser lida por inteiro, falha: sem a lista completa, não se emite ID.
+pub fn workspace_ids(cfg: &Config) -> Result<HashMap<(u8, u8), Vec<PathBuf>>, String> {
+    let unreadable = |dir: &Path, e: std::io::Error| {
+        format!(
+            "Não consegui ler a categoria {}: {e}. Nenhum ID foi emitido.",
+            dir.display()
+        )
+    };
     let mut ids: HashMap<(u8, u8), Vec<PathBuf>> = HashMap::new();
     for a in &cfg.areas {
         for c in &a.categories {
             let Some(dir) = cfg.category_path(c.id) else {
                 continue;
             };
-            let Ok(entries) = fs::read_dir(&dir) else {
-                continue;
+            let entries = match fs::read_dir(&dir) {
+                Ok(entries) => entries,
+                // pasta ainda não criada (estrutura incompleta): não tem IDs
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(unreadable(&dir, e)),
             };
-            for e in entries.flatten() {
-                if let Some((cat, n, _)) = e.file_name().to_str().and_then(parse_id) {
+            for e in entries {
+                let e = e.map_err(|err| unreadable(&dir, err))?;
+                // to_string_lossy: um nome não UTF-8 ainda pode começar com "11.05 "
+                if let Some((cat, n, _)) = parse_id(&e.file_name().to_string_lossy()) {
                     ids.entry((cat, n)).or_default().push(e.path());
                 }
             }
         }
     }
-    ids
+    Ok(ids)
 }
 
 /// IDs que aparecem em mais de um item: `"11.01 (2×)"`.
 // shortcut: relê todas as categorias a cada menu aberto; ok até milhares de itens.
 // Cachear por data de modificação das pastas se o menu ficar lento.
 pub fn duplicates(cfg: &Config) -> Vec<String> {
+    // só um aviso no menu: se a leitura falhar, quem recusa é o plano/commit
     let mut d: Vec<_> = workspace_ids(cfg)
+        .unwrap_or_default()
         .into_iter()
         .filter(|(_, v)| v.len() > 1)
         .map(|((c, n), v)| format!("{c:02}.{n:02} ({}×)", v.len()))
@@ -219,7 +233,7 @@ pub fn commit(cfg: &Config, moves: &[Move]) -> Result<String, String> {
     acquire(&lock)?;
 
     let mut ledger = load(cfg)?;
-    let on_disk = workspace_ids(cfg);
+    let on_disk = workspace_ids(cfg)?;
     let mut assigned: HashSet<(u8, u8)> = HashSet::new();
     let mut targets: HashSet<PathBuf> = HashSet::new();
     let op = op_id();
@@ -250,14 +264,17 @@ pub fn commit(cfg: &Config, moves: &[Move]) -> Result<String, String> {
         let parent = m.to.parent().unwrap_or(Path::new("/"));
         if cfg.category_at(parent).is_none() {
             return Err(stale(format!(
-                "O destino de \"{from_name}\" não é uma categoria da configuração atual."
+                "O destino de \"{from_name}\" não é uma categoria da configuração atual, ou aponta para fora do espaço de trabalho."
             )));
         }
 
         let Some((c, n, _)) = parse_id(to_name) else {
             continue;
         };
-        let preserved = parse_id(from_name).is_some_and(|(sc, sn, _)| (sc, sn) == (c, n));
+        // Preservar = o item JÁ está numa categoria do espaço de trabalho com este ID.
+        // Um arquivo de fora com ID (importação) é emissão: precisa ser maior que o registro.
+        let preserved = parse_id(from_name).is_some_and(|(sc, sn, _)| (sc, sn) == (c, n))
+            && m.from.parent().and_then(|p| cfg.category_at(p)).is_some();
         let holders: Vec<&PathBuf> = on_disk
             .get(&(c, n))
             .map(|v| {
@@ -284,19 +301,36 @@ pub fn commit(cfg: &Config, moves: &[Move]) -> Result<String, String> {
         ledger.bump(c, n);
         log.push_str(&format!(
             "{now}\top={op}\t{}\t{c:02}.{n:02}\t{to_name}\t<- {}\n",
-            if preserved { "preservado" } else { "emitido" },
+            if preserved {
+                "preservado"
+            } else if parse_id(from_name).is_some() {
+                "importado"
+            } else {
+                "emitido"
+            },
             m.from.display()
         ));
     }
 
+    // Ordem: registro primeiro, histórico depois. Se o histórico falhar, os IDs já estão
+    // queimados (o contrato de nunca reutilizar vale), a operação é recusada e a mensagem
+    // diz quais IDs ficaram sem histórico. A ordem inversa poderia deixar um ID no
+    // histórico sem estar no registro, e ele seria emitido de novo.
     save(cfg, &ledger)?;
     if !log.is_empty() {
-        let mut f = OpenOptions::new()
+        let written = OpenOptions::new()
             .create(true)
             .append(true)
             .open(d.join("historico.log"))
-            .map_err(|e| format!("Não consegui gravar o histórico: {e}"))?;
-        f.write_all(log.as_bytes()).map_err(|e| e.to_string())?;
+            .and_then(|mut f| f.write_all(log.as_bytes()));
+        if let Err(e) = written {
+            let ids: Vec<&str> = log.lines().filter_map(|l| l.split('\t').nth(3)).collect();
+            return Err(format!(
+                "Não consegui gravar o histórico ({e}). Os IDs {} ficaram reservados e não serão \
+                 reutilizados, mas sem registro no histórico. Nada foi movido.",
+                ids.join(", ")
+            ));
+        }
     }
     // A trava é liberada quando `lock` sai de escopo (o descritor é fechado).
     Ok(op)

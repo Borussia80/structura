@@ -299,13 +299,11 @@ impl Config {
         self.category_from_rel(dir.strip_prefix(self.root_path()).ok()?)
     }
 
-    /// Categoria configurada neste caminho, resolvendo links simbólicos. Uma pasta
+    /// Categoria configurada neste caminho, pela localização FÍSICA (links resolvidos):
+    /// uma categoria ou área que seja link para fora da raiz não é destino. Uma pasta
     /// qualquer chamada `05 Desenhos` dentro de um projeto NÃO é categoria pelo prefixo.
     pub fn category_at(&self, dir: &Path) -> Option<u8> {
-        self.category_at_lexical(dir).or_else(|| {
-            let real = resolve(dir);
-            self.category_from_rel(real.strip_prefix(self.real_root()).ok()?)
-        })
+        self.category_from_rel(resolve(dir).strip_prefix(self.real_root()).ok()?)
     }
 
     /// Raiz, áreas, categorias, a pasta interna `.structura` e qualquer pasta que
@@ -325,7 +323,8 @@ impl Config {
                 };
                 let parts: Vec<_> = rel.components().collect();
                 match parts.as_slice() {
-                    [first] if first.as_os_str() == crate::ledger::DIR => true,
+                    // a pasta interna e tudo dentro dela (registro, histórico, trava)
+                    [first, ..] if first.as_os_str() == crate::ledger::DIR => true,
                     [area] => self
                         .areas
                         .iter()

@@ -421,6 +421,38 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(home(Ativos + QStringLiteral("/11.01 a.pdf"))), KioTimeout);
     }
 
+    // ---- Parecer Codex: B01, B02 ---------------------------------------------
+
+    void b01_internalFilesAreProtected()
+    {
+        createStructure();
+        touch(QStringLiteral("a.pdf"));
+        trigger({QStringLiteral("a.pdf")}, QStringLiteral("11 Ativos"));
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(home(Ativos + QStringLiteral("/11.01 a.pdf"))), KioTimeout);
+        for (const QString &f : {QStringLiteral("registro.toml"), QStringLiteral("historico.log"), QStringLiteral("trava")}) {
+            const QString rel = QStringLiteral("Structura/.structura/") + f;
+            QVERIFY2(QFile::exists(home(rel)), qPrintable(rel));
+            QMenu *menu = menuFor({rel});
+            QVERIFY2(find(menu, QStringLiteral("Pasta da estrutura: protegida")), qPrintable(rel));
+            QVERIFY2(!find(menu, QStringLiteral("Arquivar em")), qPrintable(rel));
+        }
+    }
+
+    void b02_categoryLinkedOutsideIsRefused()
+    {
+        createStructure();
+        QDir().mkpath(home(QStringLiteral("fora")));
+        QVERIFY(QDir(home(Concluidos)).removeRecursively());
+        QVERIFY(QFile::link(home(QStringLiteral("fora")), home(Concluidos)));
+        touch(QStringLiteral("a.pdf"));
+        trigger({QStringLiteral("a.pdf")}, QStringLiteral("41 Concluídos"));
+        QCOMPARE(m_errors->count(), 1);
+        QVERIFY(m_errors->first().first().toString().contains(QStringLiteral("fora do espaço de trabalho")));
+        QTest::qWait(300);
+        QVERIFY(QFile::exists(home(QStringLiteral("a.pdf"))));
+        QVERIFY(ls(QStringLiteral("fora")).isEmpty());
+    }
+
     // ---- A02: IDs preservados nunca reutilizados ----------------------------
 
     void a02_preservedIdIsNeverReissued()

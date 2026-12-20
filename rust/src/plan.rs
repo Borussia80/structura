@@ -85,7 +85,7 @@ impl Ids {
     fn load(cfg: &Config) -> Result<Self, String> {
         Ok(Ids {
             ledger: ledger::load(cfg)?,
-            on_disk: ledger::workspace_ids(cfg),
+            on_disk: ledger::workspace_ids(cfg)?,
             planned: HashSet::new(),
         })
     }
@@ -105,13 +105,33 @@ impl Ids {
             .find(|p| resolve(p) != resolve(from))
     }
 
+    /// Um item vindo de fora do espaço de trabalho com um ID que já foi emitido:
+    /// mantê-lo seria reutilizar o ID (o contrato só deixa preservar o que já está dentro).
+    fn burned(&self, cat: u8, n: u8, imported: bool) -> bool {
+        imported && n <= self.ledger.high_water(cat)
+    }
+
     /// Reserva (cat, n) para `from` se ninguém mais o usa; `false` se não der.
-    fn try_preserve(&mut self, cat: u8, n: u8, from: &Path) -> bool {
-        self.holder(cat, n, from).is_none() && self.planned.insert((cat, n))
+    fn try_preserve(&mut self, cat: u8, n: u8, from: &Path, imported: bool) -> bool {
+        !self.burned(cat, n, imported)
+            && self.holder(cat, n, from).is_none()
+            && self.planned.insert((cat, n))
     }
 
     /// Como `try_preserve`, mas explica por que não deu.
-    fn check_preserved(&mut self, cat: u8, n: u8, from: &Path) -> Result<(), String> {
+    fn check_preserved(
+        &mut self,
+        cat: u8,
+        n: u8,
+        from: &Path,
+        imported: bool,
+    ) -> Result<(), String> {
+        if self.burned(cat, n, imported) {
+            return Err(format!(
+                "O ID {cat:02}.{n:02} já foi emitido antes e não pode ser reutilizado por um arquivo de fora. \
+                 Renomeie o arquivo sem o ID para que receba um novo."
+            ));
+        }
         if let Some(p) = self.holder(cat, n, from) {
             return Err(format!(
                 "O ID {cat:02}.{n:02} já está em uso por \"{}\". Renomeie um dos dois antes de continuar.",
@@ -133,7 +153,7 @@ pub fn plan_file_into(cfg: &Config, paths: &[PathBuf], dest: &Path) -> Result<Ve
     // montado com uma configuração que mudou depois.
     let dest_cat = cfg.category_at(dest).ok_or_else(|| {
         format!(
-            "\"{}\" não é uma categoria da configuração atual.",
+            "\"{}\" não é uma categoria da configuração atual, ou aponta para fora do espaço de trabalho.",
             dest.display()
         )
     })?;
@@ -158,15 +178,18 @@ pub fn plan_file_into(cfg: &Config, paths: &[PathBuf], dest: &Path) -> Result<Ve
         }
         let already_here = from.parent().map(resolve) == Some(dest_real.clone());
         let current = parse_id(name);
+        let imported = from.parent().and_then(|p| cfg.category_at(p)).is_none();
 
         let new_name = match current {
             // Já numerado nesta categoria e já está nela: nada a fazer.
             Some((c, _, _)) if c == dest_cat && already_here => continue,
             // Volta (ou chega) à própria categoria com um ID livre: mantém o ID.
-            Some((c, n, _)) if c == dest_cat && ids.try_preserve(c, n, from) => name.to_string(),
+            Some((c, n, _)) if c == dest_cat && ids.try_preserve(c, n, from, imported) => {
+                name.to_string()
+            }
             // Preservar a referência (inclusive na Entrada e em categorias sem auto_id).
             Some((c, n, _)) if !cfg.renumber_on_move => {
-                ids.check_preserved(c, n, from)?;
+                ids.check_preserved(c, n, from, imported)?;
                 name.to_string()
             }
             _ if numbering => {
@@ -736,5 +759,216 @@ mod tests {
             .contains("Completar"));
         init_workspace(&cfg, &cfg.root_path().join("x.toml")).unwrap();
         assert_eq!(readiness(&cfg), Readiness::Ready);
+    }
+
+    // ----- Parecer Codex (B01–B05) --------------------------------------------
+
+    #[test]
+    fn b01_everything_inside_internal_dir_is_protected() {
+        let (tmp, cfg) = setup();
+        let a = file(&tmp.path().join("a.pdf"));
+        run(
+            &cfg,
+            &plan_file_into(&cfg, &[a], &cat_dir(&cfg, 11)).unwrap(),
+        );
+        let internal = cfg.root_path().join(".structura");
+        for f in ["registro.toml", "historico.log", "trava"] {
+            let p = internal.join(f);
+            assert!(p.exists(), "{f}");
+            assert!(cfg.is_structural(&p), "{f}");
+            assert!(
+                plan_file_into(&cfg, std::slice::from_ref(&p), &cat_dir(&cfg, 41)).is_err(),
+                "{f}"
+            );
+        }
+        // inclusive por um atalho para a raiz
+        let alias = tmp.path().join("atalho");
+        std::os::unix::fs::symlink(cfg.root_path(), &alias).unwrap();
+        assert!(cfg.is_structural(&alias.join(".structura/registro.toml")));
+        // e por um link que aponta para dentro dela
+        let link = tmp.path().join("link-registro");
+        std::os::unix::fs::symlink(internal.join("registro.toml"), &link).unwrap();
+        assert!(cfg.is_structural(&link));
+    }
+
+    #[test]
+    fn b02_category_symlinked_outside_root_is_not_a_destination() {
+        let (tmp, cfg) = setup();
+        let outside = tmp.path().join("fora");
+        fs::create_dir(&outside).unwrap();
+        let concl = cat_dir(&cfg, 41);
+        fs::remove_dir(&concl).unwrap();
+        std::os::unix::fs::symlink(&outside, &concl).unwrap();
+        assert_eq!(cfg.category_at(&concl), None);
+        let a = file(&tmp.path().join("a.pdf"));
+        assert!(plan_file_into(&cfg, std::slice::from_ref(&a), &concl).is_err());
+        // a confirmação também recusa um plano montado à mão
+        let forged = [Move {
+            from: a.clone(),
+            to: concl.join("41.01 a.pdf"),
+        }];
+        assert!(commit(&cfg, &forged).is_err());
+        assert!(a.exists() && fs::read_dir(&outside).unwrap().next().is_none());
+        // área inteira apontando para fora: mesma coisa
+        let area = cfg.root_path().join("20-29 Áreas");
+        fs::rename(&area, tmp.path().join("areas-fora")).unwrap();
+        std::os::unix::fs::symlink(tmp.path().join("areas-fora"), &area).unwrap();
+        assert_eq!(cfg.category_at(&cat_dir(&cfg, 21)), None);
+    }
+
+    #[test]
+    fn b03_burned_id_cannot_come_back_through_an_import() {
+        let (tmp, mut cfg) = setup();
+        cfg.renumber_on_move = false;
+        let ativos = cat_dir(&cfg, 11);
+        let a = file(&tmp.path().join("A.pdf"));
+        run(&cfg, &plan_file_into(&cfg, &[a], &ativos).unwrap());
+        fs::remove_file(ativos.join("11.01 A.pdf")).unwrap();
+        // 11.01 foi emitido e o item sumiu; um arquivo de fora com 11.01 não pode reaproveitá-lo
+        let imp = file(&tmp.path().join("11.01 Importado.pdf"));
+        let err = plan_file_into(&cfg, std::slice::from_ref(&imp), &cat_dir(&cfg, 41)).unwrap_err();
+        assert!(err.contains("já foi emitido"), "{err}");
+        let forged = [Move {
+            from: imp.clone(),
+            to: cat_dir(&cfg, 41).join("11.01 Importado.pdf"),
+        }];
+        assert!(commit(&cfg, &forged)
+            .unwrap_err()
+            .contains("já foi emitido"));
+    }
+
+    #[test]
+    fn b03_two_imports_of_same_id_before_kio_finishes() {
+        let (tmp, mut cfg) = setup();
+        cfg.renumber_on_move = false;
+        let concl = cat_dir(&cfg, 41);
+        let a = file(&tmp.path().join("11.05 A.pdf"));
+        let b = file(&tmp.path().join("11.05 B.pdf"));
+        let plan_a = plan_file_into(&cfg, &[a], &concl).unwrap();
+        let plan_b = plan_file_into(&cfg, std::slice::from_ref(&b), &concl).unwrap();
+        commit(&cfg, &plan_a).unwrap(); // KIO ainda não moveu A
+        assert!(commit(&cfg, &plan_b).is_err());
+        assert!(b.exists());
+    }
+
+    #[test]
+    fn b03_legit_preservation_inside_workspace_still_works() {
+        let (tmp, mut cfg) = setup();
+        cfg.renumber_on_move = false;
+        let a = file(&tmp.path().join("A.pdf"));
+        run(
+            &cfg,
+            &plan_file_into(&cfg, &[a], &cat_dir(&cfg, 11)).unwrap(),
+        );
+        let item = cat_dir(&cfg, 11).join("11.01 A.pdf");
+        let plan = plan_file_into(&cfg, &[item], &cat_dir(&cfg, 41)).unwrap();
+        assert_eq!(plan[0].to, cat_dir(&cfg, 41).join("11.01 A.pdf"));
+        run(&cfg, &plan);
+    }
+
+    #[test]
+    fn b04_unreadable_category_blocks_id_emission() {
+        let (tmp, cfg) = setup();
+        // categoria que não dá para listar (aqui: virou arquivo; ENOTDIR em read_dir)
+        let espera = cat_dir(&cfg, 12);
+        fs::remove_dir(&espera).unwrap();
+        fs::write(&espera, "").unwrap();
+        let a = file(&tmp.path().join("a.pdf"));
+        let err = plan_file_into(&cfg, std::slice::from_ref(&a), &cat_dir(&cfg, 11)).unwrap_err();
+        assert!(err.contains("Não consegui ler"), "{err}");
+        let forged = [Move {
+            from: a,
+            to: cat_dir(&cfg, 11).join("11.01 a.pdf"),
+        }];
+        assert!(commit(&cfg, &forged)
+            .unwrap_err()
+            .contains("Não consegui ler"));
+        assert_eq!(crate::ledger::load(&cfg).unwrap().high_water(11), 0);
+    }
+
+    #[test]
+    fn b04_non_utf8_names_still_count() {
+        use std::os::unix::ffi::OsStrExt;
+        let (tmp, cfg) = setup();
+        let ativos = cat_dir(&cfg, 11);
+        let weird = ativos.join(std::ffi::OsStr::from_bytes(b"11.01 rel\xf3rio.pdf"));
+        fs::write(&weird, "").unwrap();
+        let a = file(&tmp.path().join("a.pdf"));
+        assert_eq!(
+            plan_file_into(&cfg, &[a], &ativos).unwrap()[0].to,
+            ativos.join("11.02 a.pdf")
+        );
+    }
+
+    #[test]
+    fn b05_history_failure_refuses_operation_and_keeps_id_burned() {
+        let (tmp, cfg) = setup();
+        let ativos = cat_dir(&cfg, 11);
+        fs::create_dir_all(cfg.root_path().join(".structura/historico.log")).unwrap(); // não dá para anexar
+        let a = file(&tmp.path().join("a.pdf"));
+        let plan = plan_file_into(&cfg, std::slice::from_ref(&a), &ativos).unwrap();
+        let err = commit(&cfg, &plan).unwrap_err();
+        assert!(
+            err.contains("11.01") && err.contains("Nada foi movido"),
+            "{err}"
+        );
+        // contrato: o ID não volta, mesmo sem histórico
+        assert_eq!(
+            plan_file_into(&cfg, &[a], &ativos).unwrap()[0].to,
+            ativos.join("11.02 a.pdf")
+        );
+    }
+
+    /// B06: medir antes de mudar a arquitetura. `cargo test --release -- --ignored --nocapture b06`
+    /// Mede o que roda na thread da interface: abrir o menu (estado + duplicatas + plano de
+    /// Atribuir ID) e confirmar um movimento (trava + revalidação + registro com fsync).
+    #[test]
+    #[ignore]
+    fn b06_timings_with_thousands_of_items() {
+        use std::time::Instant;
+        let (tmp, cfg) = setup();
+        let per_cat = 99; // o máximo de IDs por categoria
+        let loose = 3000; // itens soltos (sem ID) espalhados
+        let cats: Vec<u8> = cfg
+            .areas
+            .iter()
+            .flat_map(|a| a.categories.iter().map(|c| c.id))
+            .collect();
+        for &c in &cats {
+            let dir = cat_dir(&cfg, c);
+            for n in 1..=per_cat {
+                fs::write(dir.join(format!("{c:02}.{n:02} documento.pdf")), "").unwrap();
+            }
+            for k in 0..loose / cats.len() {
+                fs::write(dir.join(format!("solto {k}.pdf")), "").unwrap();
+            }
+        }
+        let total: usize = cats
+            .iter()
+            .map(|&c| fs::read_dir(cat_dir(&cfg, c)).unwrap().count())
+            .sum();
+        let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
+
+        let t = Instant::now();
+        let _ = readiness(&cfg);
+        let dups = ledger::duplicates(&cfg);
+        let sel = [cat_dir(&cfg, 21).join("solto 0.pdf")];
+        let _ = plan_assign_id(&cfg, &sel);
+        let menu = ms(t);
+
+        let t = Instant::now();
+        let a = file(&tmp.path().join("a.pdf"));
+        let plan = plan_file_into(&cfg, &[a], &cfg.inbox_path()).unwrap();
+        commit(&cfg, &plan).unwrap();
+        let confirm = ms(t);
+
+        let t = Instant::now();
+        for _ in 0..100 {
+            let _ = overlays(&cfg, &cat_dir(&cfg, 11).join("solto 1.pdf"));
+        }
+        let overlay = ms(t) / 100.0;
+
+        println!("itens nas categorias: {total}; duplicatas: {}", dups.len());
+        println!("abrir o menu: {menu:.1} ms | confirmar 1 movimento: {confirm:.1} ms | 1 emblema: {overlay:.3} ms");
     }
 }
