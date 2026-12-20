@@ -205,7 +205,8 @@ O núcleo reúne 32 testes: IDs, conflitos de nomes, Entrada, troca de categoria
 |---|---|
 | Núcleo Rust | 32 testes, executados na CI |
 | Compilação e instalação em staging KF6 | CI em Fedora 44 ([GitHub Actions](https://github.com/Borussia80/structura/actions)) |
-| Plugin carregado (KF5/Qt5, offscreen) | Menu, prévia, confirmação, KIO, links simbólicos, estrutura incompleta e configuração inválida exercitados num programa de teste |
+| Plugins KF6 carregados (integração) | 20 testes em `tests/structura_integration.cpp`, executados na CI com `ctest`: carregamento, menu, emblemas, prévia (confirmar e cancelar), KIO, desfazer e regressões A01–A04 |
+| Responsividade com a trava ocupada | **Defeito conhecido:** interface parada até 5 s (medido na integração, marcado como falha esperada) |
 | Carregamento no Dolphin/Plasma 6 real | Pendente de homologação |
 | Arquivamento em lote, conflitos e desfazer em KDE real | Pendente de homologação |
 

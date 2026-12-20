@@ -1,5 +1,12 @@
 # Changelog
 
+## Não lançado
+
+Sem mudança de funcionalidade.
+
+- Testes de integração (`tests/structura_integration.cpp`, QtTest): carregam os dois plugins compilados e cobrem carregamento e metadados, menu de contexto, emblemas, prévia de lote (confirmar e cancelar), movimentação pelo KIO, Ctrl+Z e regressões A01–A04. Rodam na CI em Fedora 44/KF6 (`ctest`, offscreen, com sessão D-Bus). O teste não é instalado.
+- **Defeito conhecido, medido pelo teste:** com a trava do registro ocupada por outro processo, a interface do Dolphin fica parada até o teto de 5 s (medido: ~5.000 ms), porque a espera roda na thread da interface. As garantias transacionais se mantêm (recusa, nada movido, nenhum ID emitido). Registrado com `QEXPECT_FAIL` em `a03_busyLockRefusesWithoutMovingAnything`; correção pendente de autorização. Sem contenção, a confirmação fica abaixo de 250 ms.
+
 ## 0.1.2 — bloqueios da auditoria A01–A04 (20/12/2026)
 
 Resposta detalhada: [docs/RESPOSTA_AUDITORIA_V0.1.1.md](docs/RESPOSTA_AUDITORIA_V0.1.1.md).

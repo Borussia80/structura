@@ -59,4 +59,24 @@ foreach(plugin structuraaction structuraoverlay)
     target_link_options(${plugin} PRIVATE "LINKER:--exclude-libs,ALL")
 endforeach()
 
+# --- Testes de integração (carregam os plugins compilados) --------------------
+# BUILD_TESTING vem do KDECMakeSettings (ligado por padrão). Nada daqui é instalado.
+if(BUILD_TESTING)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
+    add_executable(structura_integration tests/structura_integration.cpp)
+    target_link_libraries(structura_integration PRIVATE
+        Qt6::Test
+        Qt6::Widgets
+        KF6::KIOWidgets
+        KF6::CoreAddons)
+    target_compile_definitions(structura_integration PRIVATE
+        STRUCTURA_ACTION_PLUGIN="$<TARGET_FILE:structuraaction>"
+        STRUCTURA_OVERLAY_PLUGIN="$<TARGET_FILE:structuraoverlay>")
+    add_dependencies(structura_integration structuraaction structuraoverlay)
+    add_test(NAME structura_integration COMMAND structura_integration)
+    set_tests_properties(structura_integration PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        TIMEOUT 300)
+endif()
+
 feature_summary(WHAT ALL INCLUDE_QUIET_PACKAGES FATAL_ON_MISSING_REQUIRED_PACKAGES)

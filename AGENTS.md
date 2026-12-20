@@ -53,6 +53,15 @@ cargo test --locked --manifest-path rust/Cargo.toml
 cargo clippy --manifest-path rust/Cargo.toml --all-targets
 ```
 
+Integração (plugins carregados, precisa do build KF6):
+
+```bash
+cmake -B build && cmake --build build
+QT_QPA_PLATFORM=offscreen dbus-run-session -- ctest --test-dir build --output-on-failure
+```
+
+Mudou menu, prévia, confirmação ou emblemas? Atualize `tests/structura_integration.cpp`.
+
 A CI (`.github/workflows/ci.yml`) compila e instala os dois plugins em Fedora 44/KF6.
 CI verde não substitui o teste de carregamento e a homologação no Dolphin real. Para alterações
 no comportamento do plugin, exigir teste de integração KF6 e registrar o que não foi validado.
