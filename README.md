@@ -106,7 +106,7 @@ A configuração é validada antes do uso: a raiz precisa ser absoluta (ou come�
 
 - `<raiz>/.structura/registro.toml` guarda o maior ID já emitido em cada categoria. Um novo ID é sempre maior que esse valor e que qualquer ID presente no disco; lacunas não são preenchidas.
 - `<raiz>/.structura/historico.log` registra cada ID emitido ou preservado: data (UTC), operação, ID, nome e origem.
-- Antes de cada execução, o plano é revalidado contra o disco e o registro sob **trava de arquivo exclusiva**, que vale para todos os processos do Structura. Se outro processo emitiu o ID, se o destino já existe ou se a origem sumiu, a operação é recusada sem mover nada. Se a trava estiver ocupada por mais de 5 s, a operação também é recusada, em vez de congelar o Dolphin.
+- Antes de cada execução, o plano é revalidado contra o disco e o registro sob **trava de arquivo exclusiva**, que vale para todos os processos do Structura. Se outro processo emitiu o ID, se o destino já existe ou se a origem sumiu, a operação é recusada sem mover nada. Se a trava estiver ocupada, a operação é recusada na hora, sem espera, e nenhum ID é consumido; basta tentar de novo.
 - Se um movimento falhar depois da confirmação, o ID fica queimado: consta no histórico e não volta a ser emitido.
 - Com `renumber_on_move = false`, o ID acompanha o item entre categorias e na Entrada. Um ID importado é preservado se estiver livre; se outro item já o usa, a operação é recusada.
 
@@ -206,7 +206,7 @@ O núcleo reúne 32 testes: IDs, conflitos de nomes, Entrada, troca de categoria
 | Núcleo Rust | 32 testes, executados na CI |
 | Compilação e instalação em staging KF6 | CI em Fedora 44 ([GitHub Actions](https://github.com/Borussia80/structura/actions)) |
 | Plugins KF6 carregados (integração) | 20 testes em `tests/structura_integration.cpp`, executados na CI com `ctest`: carregamento, menu, emblemas, prévia (confirmar e cancelar), KIO, desfazer e regressões A01–A04 |
-| Responsividade com a trava ocupada | **Defeito conhecido:** interface parada até 5 s (medido na integração, marcado como falha esperada) |
+| Responsividade com a trava ocupada | Medida na integração: recusa imediata, interface parada < 250 ms (~20 ms) |
 | Carregamento no Dolphin/Plasma 6 real | Pendente de homologação |
 | Arquivamento em lote, conflitos e desfazer em KDE real | Pendente de homologação |
 

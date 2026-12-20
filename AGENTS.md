@@ -36,9 +36,9 @@ chamadores, testes, a ponte `cxx` (`rust/src/lib.rs` ↔ `src/*.cpp`), README, C
 
 ## Responsividade e operações de arquivo
 
-- O limite de 5 s para `try_lock` é um teto de segurança, não uma meta de latência.
-  Se a trava estiver ocupada, a interface deve permanecer responsiva e comunicar a falha
-  ou permitir nova tentativa; não prolongue o timeout para mascarar contenção.
+- A trava do registro é tentada uma única vez, sem espera (`try_lock`). Se estiver ocupada,
+  a operação é recusada na hora e a interface permanece responsiva; não reintroduza espera
+  nem timeout na thread da interface para mascarar contenção.
 - Não adicionar threads, filas ou cache por antecipação. Se os testes mostrarem atraso
   perceptível, retire a espera da thread da interface com a solução mínima suportada por
   Qt/KF6, preservando a exclusão entre processos, a revalidação do plano e o tratamento de erros.

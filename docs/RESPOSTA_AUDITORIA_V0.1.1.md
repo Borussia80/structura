@@ -14,7 +14,7 @@ pendente.
 |---|---|---|
 | A01 — proteção contornável por alias de caminho | Resolvido | `a01_structural_folders_are_protected`, `a01_ancestor_symlink_cannot_bypass_protection`, `a01_root_configured_through_alias`, `a01_ancestors_of_root_are_protected` |
 | A02 — IDs preservados podem ser reutilizados | Resolvido | `a02_preserved_id_is_never_reissued`, `a02_round_trip_keeps_id`, `a02_imported_and_duplicate_ids_are_detected`, `a02_assign_id_does_not_renumber_preserved_ids` |
-| A03 — reservas sem exclusão real | Resolvido (reservas removidas) | `a03_stale_plan_is_rejected_at_commit`, `a03_failed_job_burns_the_id`, `a03_concurrent_commits_never_share_an_id`, `a03_busy_lock_times_out_instead_of_freezing` |
+| A03 — reservas sem exclusão real | Resolvido (reservas removidas) | `a03_stale_plan_is_rejected_at_commit`, `a03_failed_job_burns_the_id`, `a03_concurrent_commits_never_share_an_id`, `a03_busy_lock_is_refused_at_once_without_consuming_ids` |
 | A04 — configuração admite caminhos inadequados | Resolvido | `a04_rejects_dangerous_roots_and_names`, `a04_destination_must_be_a_current_category`, `a04_incomplete_structure_is_detected_and_completed` |
 
 ## A01 — Identidade física dos caminhos
@@ -59,9 +59,9 @@ documentado no README ([Contrato de IDs](../README.md#contrato-de-ids)) e em
 imediatamente antes de o C++ iniciar os jobs do KIO:
 
 1. obtém **trava exclusiva** (`flock`) em `<raiz>/.structura/trava`, que vale para todos os
-   processos do Structura. A espera é limitada a 5 s (`try_lock`): como a confirmação roda na
-   thread de interface do Dolphin, uma trava presa recusa a operação em vez de congelar a
-   janela (`a03_busy_lock_times_out_instead_of_freezing`);
+   processos do Structura. A trava é tentada uma vez, sem espera (`try_lock`): como a
+   confirmação roda na thread de interface do Dolphin, uma trava ocupada recusa a operação na
+   hora, antes de tocar no registro (`a03_busy_lock_is_refused_at_once_without_consuming_ids`);
 2. revalida o plano inteiro: a origem existe, o destino não existe, o destino é uma categoria
    da configuração atual, nenhum outro item usa o ID, e um ID novo é maior que o registro;
 3. grava o registro de forma atômica (arquivo temporário + `rename`) e o histórico, com um

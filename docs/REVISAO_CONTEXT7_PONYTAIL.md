@@ -23,7 +23,7 @@ configuração inválida.
 | KIO (KF6) | `KIO::moveAs`, `FileUndoManager::recordCopyJob`, `KJobWidgets::setWindow`, tratamento automático de erro | Igual ao padrão das notas de porte do KDE Frameworks. |
 | Qt 6 | `QMessageBox::setTextFormat` | Vale para `text` e `informativeText`; `detailedText` é sempre texto simples. **Corrigido:** "Ver o erro" usava `QMessageBox::warning` em `Qt::AutoText`. |
 | toml 1.x | `from_str`, `to_string_pretty` | Exigem os recursos `parse`, `display` e `serde`, que já vêm ativos por padrão. |
-| Rust std | `File::lock` | Corresponde a `flock(LOCK_EX)` e **bloqueia até conseguir**. **Corrigido:** passou para `try_lock` com limite de 5 s. |
+| Rust std | `File::lock` | Corresponde a `flock(LOCK_EX)` e **bloqueia até conseguir**. **Corrigido:** passou para `try_lock` (primeiro com laço de até 5 s; depois, uma única tentativa sem espera, veja a seção 5). |
 
 A documentação de API da KIO para `KAbstractFileItemActionPlugin` e `KOverlayIconPlugin` não
 está no Context7. Para essas duas classes, vale a conferência feita no código-fonte do
@@ -46,8 +46,9 @@ milhares de itens, arquivos locais.
      processos não emitam o mesmo ID.
    - **Problema:** `File::lock` espera para sempre. Isso roda na thread de interface; se outro
      processo travar segurando a trava, a janela do Dolphin para de responder.
-   - **Correção:** `try_lock` em laço, com limite de 5 s; depois disso a operação é recusada
-     e nada é movido. Teste: `a03_busy_lock_times_out_instead_of_freezing`.
+   - **Correção:** `try_lock` em laço, com limite de 5 s. **Insuficiente:** a medição de
+     responsividade mostrou a interface parada por ~5 s sob contenção. Substituída por uma
+     única tentativa sem espera (seção 5).
    - **Se não corrigir:** um travamento em outro processo trava o gerenciador de arquivos.
 
 ### Devia corrigir
@@ -120,7 +121,7 @@ Gerado com `grep -rnE '(#|//|/[*]) ?(shortcut|ponytail):' rust/src src`.
 - `runPlan`: um job por item. **Limite:** Ctrl+Z desfaz um item por vez. **Revisitar:** se
   pedirem desfazer o lote inteiro (um `KIO::move` por pasta de destino).
 
-5 atalhos, 0 sem gatilho.
+6 atalhos, 0 sem gatilho (o sexto, da trava, foi acrescentado na seção 5).
 
 ## 4. Aplicado ao projeto
 
@@ -129,3 +130,30 @@ Gerado com `grep -rnE '(#|//|/[*]) ?(shortcut|ponytail):' rust/src src`.
   tratamento de erro na ponte `cxx`).
 - O formato `shortcut: <limite>, <quando revisitar>` passa a ser a convenção para atalhos
   conhecidos.
+
+## 5. Congelamento sob contenção (corrigido)
+
+O teste de integração mediu, com um `QTimer` de 20 ms, o maior intervalo com o laço de eventos
+da interface parado. Com a trava do registro ocupada por outro processo, a correção do item 1
+(laço de `try_lock` + `sleep` por até 5 s) deixava o Dolphin parado por **~5.000 ms**.
+
+**Opções avaliadas, da menor para a maior:**
+
+1. **Uma única tentativa, sem espera** (escolhida). A trava ocupada é recusada na hora com a
+   mensagem "Outra operação do Structura está em andamento". Só a função `acquire` muda (−11
+   linhas). Sem thread, timer ou dependência; a ponte C++ não muda.
+2. Novas tentativas com `QTimer` no C++, sem bloquear. Exigiria mudar a ponte para distinguir
+   "ocupada" de "erro" e cuidar do tempo de vida do plugin. Ninguém pediu, e a contenção real
+   é rara (um commit leva milissegundos). Fica marcada como `shortcut:` para quando a
+   mensagem aparecer com frequência na prática.
+3. Mover a espera para uma thread. Descartada pelo `AGENTS.md`: thread por antecipação.
+
+**Garantias preservadas:** a recusa acontece antes de ler ou gravar o registro e o histórico,
+então nada é movido e nenhum ID é consumido; a exclusão entre processos e a revalidação do plano
+não mudaram.
+
+**Testes:** `a03_busy_lock_is_refused_at_once_without_consuming_ids` (Rust: recusa em menos de
+100 ms, registro e histórico intactos, o mesmo plano com `11.01` aceito depois) e
+`a03_busyLockRefusesWithoutMovingAnything` (integração: interface parada ~20 ms, menos que o
+limite de 250 ms; depois de liberar a trava, a mesma operação recebe `11.01`). A marcação de
+falha esperada foi removida. Mutação: aceitar a trava ocupada é detectado pela integração.

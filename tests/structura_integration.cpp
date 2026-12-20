@@ -492,13 +492,15 @@ private Q_SLOTS:
         QVERIFY(ls(Ativos).isEmpty());
         QVERIFY(history().isEmpty());
 
-        // Responsividade sob contenção (AGENTS.md): hoje a espera pela trava roda na
-        // thread da interface, então o Dolphin fica parado até o teto de 5 s. Defeito
-        // conhecido, registrado aqui; quando for corrigido, o QEXPECT_FAIL vira XPASS e
-        // este teste passa a exigir a remoção da marcação.
+        // Responsividade sob contenção (AGENTS.md): a trava é tentada uma vez, sem espera.
         qInfo("interface parada por %lld ms com a trava ocupada", static_cast<long long>(gap));
-        QEXPECT_FAIL("", "espera pela trava ainda roda na thread da interface (até 5 s)", Continue);
         QVERIFY2(gap < PerceptibleMs, qPrintable(QStringLiteral("interface parada por %1 ms").arg(gap)));
+
+        // nenhum ID consumido: liberada a trava, a mesma operação recebe 11.01
+        m_errors->clear();
+        trigger({QStringLiteral("a.pdf")}, QStringLiteral("11 Ativos"));
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(home(Ativos + QStringLiteral("/11.01 a.pdf"))), KioTimeout);
+        QVERIFY(m_errors->isEmpty());
     }
 
     // ---- A04: configuração e destino ----------------------------------------
