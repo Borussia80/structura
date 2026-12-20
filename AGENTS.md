@@ -29,7 +29,22 @@ chamadores, testes, a ponte `cxx` (`rust/src/lib.rs` ↔ `src/*.cpp`), README, C
 - A **validação da configuração** (`Config::validate`), que é a fronteira de confiança.
 - O tratamento de erro na ponte: nenhuma `rust::Error` pode escapar para o laço de eventos
   do Qt, e nenhum `panic` pode acontecer em função `extern "Rust"` (o cxx aborta o Dolphin).
+- A **responsividade do Dolphin**: não introduzir espera indefinida, I/O potencialmente
+  lento ou espera ativa na thread da interface. Nunca reduzir as garantias transacionais
+  do registro para tornar a interface mais rápida.
 - Qualquer coisa que a pessoa pediu.
+
+## Responsividade e operações de arquivo
+
+- O limite de 5 s para `try_lock` é um teto de segurança, não uma meta de latência.
+  Se a trava estiver ocupada, a interface deve permanecer responsiva e comunicar a falha
+  ou permitir nova tentativa; não prolongue o timeout para mascarar contenção.
+- Não adicionar threads, filas ou cache por antecipação. Se os testes mostrarem atraso
+  perceptível, retire a espera da thread da interface com a solução mínima suportada por
+  Qt/KF6, preservando a exclusão entre processos, a revalidação do plano e o tratamento de erros.
+- Ao mudar travas, registro, prévia ou KIO, testar contenção, cancelamento, falha, operações
+  concorrentes e ausência de movimentos indevidos. Medir o tempo de resposta da interface
+  sob contenção; um timeout que apenas evita travamento indefinido não prova responsividade.
 
 ## Verificar
 
@@ -39,5 +54,7 @@ cargo clippy --manifest-path rust/Cargo.toml --all-targets
 ```
 
 A CI (`.github/workflows/ci.yml`) compila e instala os dois plugins em Fedora 44/KF6.
+CI verde não substitui o teste de carregamento e a homologação no Dolphin real. Para alterações
+no comportamento do plugin, exigir teste de integração KF6 e registrar o que não foi validado.
 Termine a resposta com uma ou duas linhas: o que ficou de fora ou não foi verificado, e
 qualquer risco que a pessoa precise saber.
