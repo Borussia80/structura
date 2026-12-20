@@ -115,8 +115,8 @@ fn destinations() -> Result<Vec<ffi::Destination>, String> {
 }
 
 fn init_workspace() -> Result<String, String> {
-    let cfg = config::load()?;
-    plan::init_workspace(&cfg, &config::config_path()).map(s)
+    let (cfg, file) = config::load_with_file()?;
+    plan::init_workspace(&cfg, &file.path).map(s)
 }
 
 fn contains_structural(paths_in: Vec<String>) -> bool {

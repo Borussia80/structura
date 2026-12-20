@@ -2,7 +2,8 @@
 //!
 //! Arquivo: `$XDG_CONFIG_HOME/kedividek/config.toml` (padrão `~/.config/kedividek/config.toml`).
 //! Enquanto ele não existir, vale o da época do Structura (`structura/config.toml`), se houver.
-//! Se o arquivo não existir, vale o perfil padrão com raiz em `~/Kedividek`.
+//! Se nenhum dos dois existir, vale o perfil padrão com raiz em `~/Kedividek`. Um arquivo antigo
+//! sem `root` continua com a raiz de antes, `~/Structura`.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -338,43 +339,100 @@ impl Config {
     }
 }
 
-pub fn config_path() -> PathBuf {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
+/// Arquivo de configuração em uso. `legacy` marca o da época do Structura.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigFile {
+    pub path: PathBuf,
+    pub legacy: bool,
+}
+
+/// Raiz implícita das configurações da época do Structura que não declaram `root`.
+const LEGACY_ROOT: &str = "~/Structura";
+
+fn config_base() -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| home().join(".config"));
-    config_in(&base)
+        .unwrap_or_else(|| home().join(".config"))
+}
+
+pub fn config_file() -> Result<ConfigFile, String> {
+    config_in(&config_base())
+}
+
+/// Caminho a mostrar ao usuário mesmo quando o acesso falha (a falha aparece no menu).
+pub fn config_path() -> PathBuf {
+    config_file()
+        .map(|f| f.path)
+        .unwrap_or_else(|_| config_base().join("kedividek").join("config.toml"))
+}
+
+fn exists(path: &Path) -> Result<bool, String> {
+    path.try_exists()
+        .map_err(|e| format!("Não consegui verificar {}: {e}", path.display()))
 }
 
 /// O projeto se chamava Structura: quem já tem a configuração antiga continua com ela
 /// até existir a nova, em vez de cair no perfil padrão (e numa raiz diferente).
+/// Só cai na antiga quando a ausência da nova está confirmada; erro de acesso é erro.
 // shortcut: lê a pasta antiga sem migrar; remover quando ninguém mais usar a v0.1.x.
-fn config_in(base: &Path) -> PathBuf {
+fn config_in(base: &Path) -> Result<ConfigFile, String> {
     let current = base.join("kedividek").join("config.toml");
     let legacy = base.join("structura").join("config.toml");
-    if !current.exists() && legacy.exists() {
-        legacy
+    if !exists(&current)? && exists(&legacy)? {
+        Ok(ConfigFile {
+            path: legacy,
+            legacy: true,
+        })
     } else {
-        current
+        Ok(ConfigFile {
+            path: current,
+            legacy: false,
+        })
     }
 }
 
 pub fn parse(text: &str) -> Result<Config, String> {
-    let cfg: Config = toml::from_str(text).map_err(|e| format!("config.toml inválido: {e}"))?;
+    parse_with_root(text, None)
+}
+
+/// `legacy_root`: raiz a usar quando o arquivo não declara `root` (configuração antiga).
+fn parse_with_root(text: &str, legacy_root: Option<&str>) -> Result<Config, String> {
+    let invalid = |e: toml::de::Error| format!("config.toml inválido: {e}");
+    let cfg: Config = match legacy_root {
+        None => toml::from_str(text).map_err(invalid)?,
+        Some(root) => {
+            let mut table: toml::Table = toml::from_str(text).map_err(invalid)?;
+            table
+                .entry("root")
+                .or_insert_with(|| toml::Value::String(root.into()));
+            table
+                .try_into()
+                .map_err(|e: toml::de::Error| format!("config.toml inválido: {e}"))?
+        }
+    };
     cfg.validate()?;
     Ok(cfg)
 }
 
 pub fn load_from(path: &Path) -> Result<Config, String> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => parse(&text),
+    load_file(&ConfigFile {
+        path: path.to_path_buf(),
+        legacy: false,
+    })
+}
+
+fn load_file(file: &ConfigFile) -> Result<Config, String> {
+    let legacy_root = file.legacy.then_some(LEGACY_ROOT);
+    match std::fs::read_to_string(&file.path) {
+        Ok(text) => parse_with_root(&text, legacy_root),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
-        Err(e) => Err(format!("Não consegui ler {}: {e}", path.display())),
+        Err(e) => Err(format!("Não consegui ler {}: {e}", file.path.display())),
     }
 }
 
 pub fn write_default_if_missing(path: &Path, cfg: &Config) -> Result<(), String> {
-    if path.exists() {
+    if exists(path)? {
         return Ok(());
     }
     if let Some(dir) = path.parent() {
@@ -388,22 +446,37 @@ pub fn write_default_if_missing(path: &Path, cfg: &Config) -> Result<(), String>
     std::fs::write(path, text).map_err(|e| format!("Não consegui gravar {}: {e}", path.display()))
 }
 
-/// Cache invalidado pela data de modificação do arquivo: o plugin de overlay
-/// é chamado para cada item exibido, então não dá para reler o TOML toda vez.
-static CACHE: Mutex<Option<(Option<SystemTime>, Config)>> = Mutex::new(None);
+type Cache = Mutex<Option<(PathBuf, Option<SystemTime>, Config)>>;
 
-pub fn load() -> Result<Config, String> {
-    let path = config_path();
-    let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
-    let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((cached_mtime, cfg)) = guard.as_ref() {
-        if *cached_mtime == mtime {
+/// Cache invalidado pelo caminho e pela data de modificação do arquivo: o plugin de
+/// overlay é chamado para cada item exibido, então não dá para reler o TOML toda vez.
+/// O caminho entra na chave porque a configuração em uso pode trocar de arquivo.
+static CACHE: Cache = Mutex::new(None);
+
+fn load_cached(cache: &Cache, file: &ConfigFile) -> Result<Config, String> {
+    let mtime = std::fs::metadata(&file.path)
+        .and_then(|m| m.modified())
+        .ok();
+    let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((cached_path, cached_mtime, cfg)) = guard.as_ref() {
+        if *cached_path == file.path && *cached_mtime == mtime {
             return Ok(cfg.clone());
         }
     }
-    let cfg = load_from(&path)?;
-    *guard = Some((mtime, cfg.clone()));
+    let cfg = load_file(file)?;
+    *guard = Some((file.path.clone(), mtime, cfg.clone()));
     Ok(cfg)
+}
+
+/// Configuração e o arquivo de onde ela veio, resolvido uma única vez.
+pub fn load_with_file() -> Result<(Config, ConfigFile), String> {
+    let file = config_file()?;
+    let cfg = load_cached(&CACHE, &file)?;
+    Ok((cfg, file))
+}
+
+pub fn load() -> Result<Config, String> {
+    load_with_file().map(|(cfg, _)| cfg)
 }
 
 #[cfg(test)]
@@ -503,14 +576,91 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let current = tmp.path().join("kedividek/config.toml");
         let legacy = tmp.path().join("structura/config.toml");
-        assert_eq!(config_in(tmp.path()), current);
+        let pick = |p: &Path, l: bool| ConfigFile {
+            path: p.to_path_buf(),
+            legacy: l,
+        };
+        assert_eq!(config_in(tmp.path()).unwrap(), pick(&current, false));
 
         std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
         std::fs::write(&legacy, "").unwrap();
-        assert_eq!(config_in(tmp.path()), legacy);
+        assert_eq!(config_in(tmp.path()).unwrap(), pick(&legacy, true));
 
         std::fs::create_dir_all(current.parent().unwrap()).unwrap();
         std::fs::write(&current, "").unwrap();
-        assert_eq!(config_in(tmp.path()), current);
+        assert_eq!(config_in(tmp.path()).unwrap(), pick(&current, false));
+    }
+
+    #[test]
+    fn legacy_config_without_root_keeps_the_old_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("config.toml");
+        std::fs::write(&path, "auto_id = false\nrenumber_on_move = false\n").unwrap();
+        let legacy = load_file(&ConfigFile {
+            path: path.clone(),
+            legacy: true,
+        })
+        .unwrap();
+        assert_eq!(legacy.root, "~/Structura");
+        assert!(!legacy.auto_id);
+        // O mesmo arquivo como configuração nova usa o padrão novo.
+        assert_eq!(load_from(&path).unwrap().root, "~/Kedividek");
+    }
+
+    #[test]
+    fn legacy_config_with_root_keeps_its_root_and_rejects_typos() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("config.toml");
+        let file = ConfigFile {
+            path: path.clone(),
+            legacy: true,
+        };
+        std::fs::write(&path, "root = \"~/Trabalho/Base\"\n").unwrap();
+        assert_eq!(load_file(&file).unwrap().root, "~/Trabalho/Base");
+        std::fs::write(&path, "roto = \"~/x\"\n").unwrap();
+        assert!(load_file(&file).is_err());
+    }
+
+    #[test]
+    fn cache_follows_the_config_path_even_with_the_same_mtime() {
+        let tmp = tempfile::tempdir().unwrap();
+        let old = tmp.path().join("structura.toml");
+        let new = tmp.path().join("kedividek.toml");
+        std::fs::write(&old, "root = \"~/Antiga\"\n").unwrap();
+        std::fs::write(&new, "root = \"~/Nova\"\n").unwrap();
+        let when = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        for p in [&old, &new] {
+            std::fs::File::options()
+                .write(true)
+                .open(p)
+                .unwrap()
+                .set_modified(when)
+                .unwrap();
+        }
+        let cache: Cache = Mutex::new(None);
+        let file = |p: &Path| ConfigFile {
+            path: p.to_path_buf(),
+            legacy: false,
+        };
+        assert_eq!(load_cached(&cache, &file(&old)).unwrap().root, "~/Antiga");
+        assert_eq!(load_cached(&cache, &file(&new)).unwrap().root, "~/Nova");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_config_dir_is_an_error_not_a_missing_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("kedividek");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(tmp.path().join("structura.toml"), "").unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // root ignora permissões: só dá para provar o erro como usuário comum.
+        let blocked = std::fs::metadata(dir.join("config.toml")).is_err()
+            && dir.join("config.toml").try_exists().is_err();
+        if blocked {
+            assert!(config_in(tmp.path()).is_err());
+        }
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 }

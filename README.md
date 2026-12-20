@@ -141,6 +141,25 @@ A primeira compilação obtém o [Corrosion](https://github.com/corrosion-rs/cor
 
 Reinicie o Dolphin após a instalação e confira se **Kedividek** está habilitado em **Configurar → Menus de contexto**. Os emblemas são carregados pelo plugin de overlay.
 
+### Atualizar da v0.1.x (Structura)
+
+O projeto se chamava Structura, e os plugins antigos têm outro nome de arquivo. `cmake --install` não os remove, e com os dois instalados o Dolphin mostra dois menus e dois conjuntos de emblemas. Antes de usar a versão nova, apague os módulos antigos no mesmo prefixo em que foram instalados e reinicie o Dolphin por completo:
+
+```bash
+# Prefixo /usr (instalação com sudo); ajuste o caminho se usou outro prefixo
+sudo rm /usr/lib64/qt6/plugins/kf6/kfileitemaction/structuraaction.so \
+        /usr/lib64/qt6/plugins/kf6/overlayicon/structuraoverlay.so
+kquitapp6 dolphin
+```
+
+A configuração antiga (`~/.config/structura/config.toml`) continua valendo enquanto não existir `~/.config/kedividek/config.toml`. Se ela não declara `root`, a raiz continua `~/Structura`. Se você perdeu a configuração e tem um espaço em `~/Structura`, crie `~/.config/kedividek/config.toml` com:
+
+```toml
+root = "~/Structura"
+```
+
+O registro de IDs fica em `.structura` dentro da raiz e não muda de lugar.
+
 ### Desenvolvimento sem instalar no sistema
 
 ```bash
@@ -200,11 +219,11 @@ O núcleo Rust é independente da interface. O C++ orquestra as operações reai
 cargo test --locked --manifest-path rust/Cargo.toml
 ```
 
-O núcleo reúne 41 testes (mais um de desempenho opcional, `b06_*`): IDs, conflitos de nomes, Entrada, troca de categoria, emblemas, validação da configuração e regressões de cada bloqueio da auditoria (`a01_*` a `a04_*` e `b01_*` a `b05_*` em `plan.rs` e `config.rs`), inclusive links simbólicos, ID preservado e não reutilizado, plano obsoleto, oito confirmações concorrentes e a leitura da configuração antiga do Structura.
+O núcleo reúne 45 testes (mais um de desempenho opcional, `b06_*`): IDs, conflitos de nomes, Entrada, troca de categoria, emblemas, validação da configuração e regressões de cada bloqueio da auditoria (`a01_*` a `a04_*` e `b01_*` a `b05_*` em `plan.rs` e `config.rs`), inclusive links simbólicos, ID preservado e não reutilizado, plano obsoleto, oito confirmações concorrentes e a compatibilidade com a configuração antiga do Structura (raiz implícita, cache por caminho e erro de acesso).
 
 | Verificação | Estado |
 |---|---|
-| Núcleo Rust | 41 testes, executados na CI |
+| Núcleo Rust | 45 testes, executados na CI |
 | Compilação e instalação em staging KF6 | CI em Fedora 44 ([GitHub Actions](https://github.com/Borussia80/structura/actions)) |
 | Plugins KF6 carregados (integração) | 22 testes em `tests/kedividek_integration.cpp`, executados na CI com `ctest`: carregamento, menu, emblemas, prévia (confirmar e cancelar), KIO, desfazer e regressões A01–A04, B01 e B02 |
 | Responsividade com a trava ocupada | Medida na integração: recusa imediata, interface parada < 250 ms (~20 ms) |

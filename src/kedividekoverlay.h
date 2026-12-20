@@ -8,7 +8,7 @@ class KedividekOverlay : public KOverlayIconPlugin
 {
     Q_OBJECT
     // O Dolphin carrega overlays com QPluginLoader + qobject_cast, não com KPluginFactory.
-    Q_PLUGIN_METADATA(IID "org.kde.overlayicon.structura")
+    Q_PLUGIN_METADATA(IID "org.kde.overlayicon.kedividek")
 
 public:
     explicit KedividekOverlay(QObject *parent = nullptr);
