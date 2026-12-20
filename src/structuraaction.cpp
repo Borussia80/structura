@@ -83,7 +83,11 @@ QList<QAction *> StructuraAction::actions(const KFileItemListProperties &fileIte
         QAction *why = menu->addAction(QIcon::fromTheme(QStringLiteral("help-about")), QStringLiteral("Ver o erro"));
         const QString message = toQt(status.message);
         connect(why, &QAction::triggered, this, [window, message] {
-            QMessageBox::warning(window, QStringLiteral("Structura"), message);
+            // A mensagem pode conter caminhos e nomes digitados pelo usuário: nunca
+            // deixar o Qt adivinhar rich text (Qt::AutoText).
+            QMessageBox box(QMessageBox::Warning, QStringLiteral("Structura"), message, QMessageBox::Ok, window);
+            box.setTextFormat(Qt::PlainText);
+            box.exec();
         });
         addWorkspaceShortcuts(menu);
         return {root};

@@ -14,7 +14,7 @@ pendente.
 |---|---|---|
 | A01 — proteção contornável por alias de caminho | Resolvido | `a01_structural_folders_are_protected`, `a01_ancestor_symlink_cannot_bypass_protection`, `a01_root_configured_through_alias`, `a01_ancestors_of_root_are_protected` |
 | A02 — IDs preservados podem ser reutilizados | Resolvido | `a02_preserved_id_is_never_reissued`, `a02_round_trip_keeps_id`, `a02_imported_and_duplicate_ids_are_detected`, `a02_assign_id_does_not_renumber_preserved_ids` |
-| A03 — reservas sem exclusão real | Resolvido (reservas removidas) | `a03_stale_plan_is_rejected_at_commit`, `a03_failed_job_burns_the_id`, `a03_concurrent_commits_never_share_an_id` |
+| A03 — reservas sem exclusão real | Resolvido (reservas removidas) | `a03_stale_plan_is_rejected_at_commit`, `a03_failed_job_burns_the_id`, `a03_concurrent_commits_never_share_an_id`, `a03_busy_lock_times_out_instead_of_freezing` |
 | A04 — configuração admite caminhos inadequados | Resolvido | `a04_rejects_dangerous_roots_and_names`, `a04_destination_must_be_a_current_category`, `a04_incomplete_structure_is_detected_and_completed` |
 
 ## A01 — Identidade física dos caminhos
@@ -59,7 +59,9 @@ documentado no README ([Contrato de IDs](../README.md#contrato-de-ids)) e em
 imediatamente antes de o C++ iniciar os jobs do KIO:
 
 1. obtém **trava exclusiva** (`flock`) em `<raiz>/.structura/trava`, que vale para todos os
-   processos do Structura;
+   processos do Structura. A espera é limitada a 5 s (`try_lock`): como a confirmação roda na
+   thread de interface do Dolphin, uma trava presa recusa a operação em vez de congelar a
+   janela (`a03_busy_lock_times_out_instead_of_freezing`);
 2. revalida o plano inteiro: a origem existe, o destino não existe, o destino é uma categoria
    da configuração atual, nenhum outro item usa o ID, e um ID novo é maior que o registro;
 3. grava o registro de forma atômica (arquivo temporário + `rename`) e o histórico, com um
@@ -101,3 +103,16 @@ O teste `a03_concurrent_commits_never_share_an_id` prepara oito planos que prop�
 - Ferramentas externas que criam itens numerados não participam da trava; as duplicatas que
   elas causarem são detectadas e avisadas, não impedidas.
 - Desfazer de lote como uma única operação.
+
+## Verificação contra a documentação atual (Context7)
+
+Todas as APIs externas usadas foram conferidas com a documentação atual:
+
+| Biblioteca | Verificado | Resultado |
+|---|---|---|
+| cxx | `Result<T>` vira `rust::Error` no C++; enums e structs compartilhados; `&Vec` | Uso correto. **Atenção:** um *panic* em qualquer função `extern "Rust"` aborta o processo, ou seja, o Dolphin. O código fora dos testes não tem `unwrap`, `expect` nem indexação que possa entrar em pânico; os dois fatiamentos de `&str` caem sempre em fronteira ASCII. |
+| Corrosion 0.6 | `corrosion_add_cxxbridge`, CMake mínimo | Exige CMake ≥ 3.22 (o projeto exige 3.22). O `cxxbridge-cmd` é instalado pelo `cargo` na versão do `Cargo.lock`, então a primeira compilação precisa de rede. |
+| KIO (KF6) | `KIO::moveAs`, `FileUndoManager::recordCopyJob`, `KJobWidgets::setWindow`, tratamento automático de erro | Igual ao padrão das notas de porte do KDE Frameworks. |
+| Qt 6 | `QMessageBox::setTextFormat` | Vale para `text` e `informativeText`; `detailedText` é sempre texto simples. A prévia estava correta. **Corrigido:** a janela "Ver o erro" usava `QMessageBox::warning` em `Qt::AutoText`. |
+| toml 1.x | `from_str`, `to_string_pretty` | Exigem os recursos `parse`, `display` e `serde`, que já vêm ativos por padrão. |
+| Rust std | `File::lock` | Corresponde a `flock(LOCK_EX)` e **bloqueia até conseguir**. **Corrigido:** passou para `try_lock` com limite de 5 s, porque a confirmação roda na thread de interface. |

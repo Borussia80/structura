@@ -22,11 +22,11 @@ use crate::jd::parse_id;
 use crate::plan::Move;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Pasta interna do Structura dentro da raiz (protegida como estrutural).
 pub const DIR: &str = ".structura";
@@ -187,9 +187,34 @@ fn stale(detail: String) -> String {
     format!("{detail}\nA pasta mudou desde que a operação foi preparada. Nada foi movido; refaça a operação.")
 }
 
+/// Quanto esperar pela trava antes de desistir. `commit` roda na thread de
+/// interface do Dolphin: esperar para sempre (`File::lock`) congelaria a janela
+/// se outro processo ficasse preso segurando a trava.
+const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn acquire(lock: &File, timeout: Duration) -> Result<(), String> {
+    let start = Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(()),
+            Err(TryLockError::WouldBlock) if start.elapsed() < timeout => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(TryLockError::WouldBlock) => {
+                return Err("Outra operação do Structura está em andamento. Nada foi movido; tente de novo em instantes.".into())
+            }
+            Err(TryLockError::Error(e)) => return Err(format!("Não consegui obter a trava do registro: {e}")),
+        }
+    }
+}
+
 /// Revalida e confirma um plano sob trava exclusiva. Só depois disso o C++ executa.
 /// Devolve o identificador da operação (registrado no histórico).
 pub fn commit(cfg: &Config, moves: &[Move]) -> Result<String, String> {
+    commit_with_timeout(cfg, moves, LOCK_TIMEOUT)
+}
+
+fn commit_with_timeout(cfg: &Config, moves: &[Move], timeout: Duration) -> Result<String, String> {
     let d = dir(cfg);
     fs::create_dir_all(&d).map_err(|e| format!("Não consegui criar {}: {e}", d.display()))?;
     let lock = OpenOptions::new()
@@ -198,8 +223,7 @@ pub fn commit(cfg: &Config, moves: &[Move]) -> Result<String, String> {
         .write(true)
         .open(d.join("trava"))
         .map_err(|e| format!("Não consegui abrir a trava do registro: {e}"))?;
-    lock.lock()
-        .map_err(|e| format!("Não consegui obter a trava do registro: {e}"))?;
+    acquire(&lock, timeout)?;
 
     let mut ledger = load(cfg)?;
     let on_disk = workspace_ids(cfg);
@@ -281,8 +305,8 @@ pub fn commit(cfg: &Config, moves: &[Move]) -> Result<String, String> {
             .map_err(|e| format!("Não consegui gravar o histórico: {e}"))?;
         f.write_all(log.as_bytes()).map_err(|e| e.to_string())?;
     }
+    // A trava é liberada quando `lock` sai de escopo (o descritor é fechado).
     Ok(op)
-    // a trava é liberada quando `lock` sai de escopo
 }
 
 #[cfg(test)]
@@ -294,6 +318,25 @@ mod tests {
         let s = utc_now();
         assert_eq!(s.len(), 20);
         assert!(s.starts_with("20") && s.ends_with('Z'));
+    }
+
+    #[test]
+    fn a03_busy_lock_times_out_instead_of_freezing() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let cfg = Config {
+            root: tmp.path().join("ws").to_string_lossy().into(),
+            ..Config::default()
+        };
+        fs::create_dir_all(dir(&cfg)).unwrap();
+        // outro "processo" segura a trava
+        let holder = File::create(dir(&cfg).join("trava")).unwrap();
+        holder.lock().unwrap();
+        let t = Instant::now();
+        let err = commit_with_timeout(&cfg, &[], Duration::from_millis(200)).unwrap_err();
+        assert!(err.contains("em andamento"), "{err}");
+        assert!(t.elapsed() < Duration::from_secs(2));
+        drop(holder);
+        assert!(commit_with_timeout(&cfg, &[], Duration::from_millis(200)).is_ok());
     }
 
     #[test]

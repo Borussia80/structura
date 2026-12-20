@@ -26,7 +26,7 @@ O objetivo é reduzir o esforço de arquivamento sem substituir o gerenciador de
 
 *Native KDE Dolphin plugin for file organization using PARA and Johnny.Decimal, built with Rust, C++ and KDE Frameworks 6.*
 
-> **Situação: MVP v0.1.2 experimental, em revisão.** A v0.1.2 resolve os bloqueios A01–A04 da [auditoria técnica](docs/AUDIT_V0.1.1.md) — veja a [resposta à auditoria](docs/RESPOSTA_AUDITORIA_V0.1.1.md). O núcleo tem 31 testes e a CI compila e instala os plugins em Fedora 44/KF6. Falta a homologação no Dolphin/Plasma 6 real; consulte [Validação](#validação) antes de usar o plugin com dados reais.
+> **Situação: MVP v0.1.2 experimental, em revisão.** A v0.1.2 resolve os bloqueios A01–A04 da [auditoria técnica](docs/AUDIT_V0.1.1.md) — veja a [resposta à auditoria](docs/RESPOSTA_AUDITORIA_V0.1.1.md). O núcleo tem 32 testes e a CI compila e instala os plugins em Fedora 44/KF6. Falta a homologação no Dolphin/Plasma 6 real; consulte [Validação](#validação) antes de usar o plugin com dados reais.
 
 ![Etapas da organização: capturar, classificar, numerar e mover](docs/assets/readme/processo.svg)
 
@@ -106,7 +106,7 @@ A configuração é validada antes do uso: a raiz precisa ser absoluta (ou come�
 
 - `<raiz>/.structura/registro.toml` guarda o maior ID já emitido em cada categoria. Um novo ID é sempre maior que esse valor e que qualquer ID presente no disco; lacunas não são preenchidas.
 - `<raiz>/.structura/historico.log` registra cada ID emitido ou preservado: data (UTC), operação, ID, nome e origem.
-- Antes de cada execução, o plano é revalidado contra o disco e o registro sob **trava de arquivo exclusiva**, que vale para todos os processos do Structura. Se outro processo emitiu o ID, se o destino já existe ou se a origem sumiu, a operação é recusada sem mover nada.
+- Antes de cada execução, o plano é revalidado contra o disco e o registro sob **trava de arquivo exclusiva**, que vale para todos os processos do Structura. Se outro processo emitiu o ID, se o destino já existe ou se a origem sumiu, a operação é recusada sem mover nada. Se a trava estiver ocupada por mais de 5 s, a operação também é recusada, em vez de congelar o Dolphin.
 - Se um movimento falhar depois da confirmação, o ID fica queimado: consta no histórico e não volta a ser emitido.
 - Com `renumber_on_move = false`, o ID acompanha o item entre categorias e na Entrada. Um ID importado é preservado se estiver livre; se outro item já o usa, a operação é recusada.
 
@@ -199,11 +199,11 @@ O núcleo Rust é independente da interface. O C++ orquestra as operações reai
 cargo test --locked --manifest-path rust/Cargo.toml
 ```
 
-O núcleo reúne 31 testes: IDs, conflitos de nomes, Entrada, troca de categoria, emblemas, validação da configuração e regressões de cada bloqueio da auditoria (`a01_*` a `a04_*` em `plan.rs` e `config.rs`), inclusive links simbólicos, ID preservado e não reutilizado, plano obsoleto e oito confirmações concorrentes.
+O núcleo reúne 32 testes: IDs, conflitos de nomes, Entrada, troca de categoria, emblemas, validação da configuração e regressões de cada bloqueio da auditoria (`a01_*` a `a04_*` em `plan.rs` e `config.rs`), inclusive links simbólicos, ID preservado e não reutilizado, plano obsoleto e oito confirmações concorrentes.
 
 | Verificação | Estado |
 |---|---|
-| Núcleo Rust | 31 testes, executados na CI |
+| Núcleo Rust | 32 testes, executados na CI |
 | Compilação e instalação em staging KF6 | CI em Fedora 44 ([GitHub Actions](https://github.com/Borussia80/structura/actions)) |
 | Plugin carregado (KF5/Qt5, offscreen) | Menu, prévia, confirmação, KIO, links simbólicos, estrutura incompleta e configuração inválida exercitados num programa de teste |
 | Carregamento no Dolphin/Plasma 6 real | Pendente de homologação |

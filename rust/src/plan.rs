@@ -530,7 +530,9 @@ mod tests {
         assert!(via_alias.is_dir());
         assert!(cfg.is_structural(&via_alias));
         assert!(cfg.is_structural(&alias.join("10-19 Projetos")));
-        assert!(plan_file_into(&cfg, std::slice::from_ref(&via_alias), &cat_dir(&cfg, 41)).is_err());
+        assert!(
+            plan_file_into(&cfg, std::slice::from_ref(&via_alias), &cat_dir(&cfg, 41)).is_err()
+        );
         assert!(plan_assign_id(&cfg, &[via_alias]).is_err());
         // destino acessado pelo atalho continua sendo a categoria 11
         let a = file(&tmp.path().join("a.pdf"));
