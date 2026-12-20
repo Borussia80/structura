@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Icon": "view-list-tree",
+        "MimeTypes": [
+            "all/all"
+        ],
+        "Name": "Structura",
+        "Name[pt_BR]": "Structura",
+        "Description": "Organiza arquivos em PARA + Johnny.Decimal",
+        "Description[pt_BR]": "Organiza arquivos em PARA + Johnny.Decimal"
+    }
+}

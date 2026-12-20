@@ -1,0 +1,23 @@
+[package]
+name = "structura_core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Núcleo do Structura: perfis PARA + Johnny.Decimal, exposto ao C++ via cxx"
+
+[lib]
+# staticlib: linkada no plugin do Dolphin pelo CMake (Corrosion)
+# rlib: permite rodar `cargo test` normalmente
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+cxx = "1.0"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = true
+panic = "abort"
