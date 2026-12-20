@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "feat/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fedora-kf6:
+    name: Fedora 44 / Rust + KF6
+    runs-on: ubuntu-latest
+    container: fedora:44
+    timeout-minutes: 30
+    steps:
+      - name: Install build dependencies
+        run: |
+          dnf -y install git cmake make gcc-c++ extra-cmake-modules \
+            qt6-qtbase-devel kf6-kio-devel kf6-kcoreaddons-devel \
+            kf6-kjobwidgets-devel rust cargo
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test Rust core
+        run: cargo test --locked --manifest-path rust/Cargo.toml
+      - name: Configure KDE Frameworks 6 plugin
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+      - name: Compile and link native plugins
+        run: cmake --build build --parallel 2
+      - name: Verify staged install
+        run: |
+          DESTDIR="$PWD/stage" cmake --install build
+          find stage -type f -print
+          test -n "$(find stage -type f -name 'structuraaction.so' -print -quit)"
+          test -n "$(find stage -type f -name 'structuraoverlay.so' -print -quit)"
