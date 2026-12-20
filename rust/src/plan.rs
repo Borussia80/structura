@@ -10,7 +10,6 @@
 use crate::config::{area_dir_name, category_dir_name, resolve, write_default_if_missing, Config};
 use crate::jd::{format_id, parse_id, strip_id};
 use crate::ledger::{self, Ledger};
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -98,22 +97,22 @@ impl Ids {
         Ok(n)
     }
 
-    /// Como `check_preserved`, mas só responde se dá; sem erro.
-    fn try_preserve(&mut self, cat: u8, n: u8, from: &Path) -> bool {
-        let free = !self
-            .on_disk
-            .get(&(cat, n))
-            .is_some_and(|v| v.iter().any(|p| resolve(p) != resolve(from)));
-        free && self.planned.insert((cat, n))
+    /// Outro item (que não `from`) que já usa o ID (cat, n) no disco.
+    fn holder(&self, cat: u8, n: u8, from: &Path) -> Option<&PathBuf> {
+        self.on_disk
+            .get(&(cat, n))?
+            .iter()
+            .find(|p| resolve(p) != resolve(from))
     }
 
-    /// Preservar (cat, n) em `from` é possível se nenhum OUTRO item já usa esse ID.
+    /// Reserva (cat, n) para `from` se ninguém mais o usa; `false` se não der.
+    fn try_preserve(&mut self, cat: u8, n: u8, from: &Path) -> bool {
+        self.holder(cat, n, from).is_none() && self.planned.insert((cat, n))
+    }
+
+    /// Como `try_preserve`, mas explica por que não deu.
     fn check_preserved(&mut self, cat: u8, n: u8, from: &Path) -> Result<(), String> {
-        let other = self
-            .on_disk
-            .get(&(cat, n))
-            .and_then(|v| v.iter().find(|p| resolve(p) != resolve(from)));
-        if let Some(p) = other {
+        if let Some(p) = self.holder(cat, n, from) {
             return Err(format!(
                 "O ID {cat:02}.{n:02} já está em uso por \"{}\". Renomeie um dos dois antes de continuar.",
                 p.file_name().map(|n| n.to_string_lossy()).unwrap_or_default()
@@ -284,29 +283,6 @@ pub fn init_workspace(cfg: &Config, config_file: &Path) -> Result<PathBuf, Strin
     Ok(cfg.root_path())
 }
 
-thread_local! {
-    /// Último diretório consultado pelos emblemas: itens da mesma pasta chegam em
-    /// sequência, então um cache de uma entrada evita resolver links a cada item.
-    static LAST_PARENT: RefCell<Option<(PathBuf, Option<u8>)>> = const { RefCell::new(None) };
-}
-
-fn category_cached(cfg: &Config, parent: &Path) -> Option<u8> {
-    if let Some(c) = cfg.category_at_lexical(parent) {
-        return Some(c);
-    }
-    LAST_PARENT.with(|cell| {
-        let mut cache = cell.borrow_mut();
-        if let Some((p, c)) = cache.as_ref() {
-            if p == parent {
-                return *c;
-            }
-        }
-        let c = cfg.category_at(parent);
-        *cache = Some((parent.to_path_buf(), c));
-        c
-    })
-}
-
 /// Emblemas que o Dolphin desenha sobre o ícone (só para o que pede intervenção):
 /// - item na Entrada → aguardando triagem
 /// - item sem ID, ou com ID de outra categoria, numa categoria → falta (re)numerar.
@@ -315,7 +291,10 @@ pub fn overlays(cfg: &Config, path: &Path) -> Vec<String> {
     let Some(parent) = path.parent() else {
         return vec![];
     };
-    let Some(cat) = category_cached(cfg, parent) else {
+    // shortcut: só caminhos textuais (sem resolver links), porque roda para cada item visível;
+    // navegando por um atalho para a raiz não aparecem emblemas. Resolver com cache por pasta
+    // se alguém pedir emblemas via atalho.
+    let Some(cat) = cfg.category_at_lexical(parent) else {
         return vec![];
     };
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else {

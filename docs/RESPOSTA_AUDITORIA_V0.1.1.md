@@ -104,15 +104,8 @@ O teste `a03_concurrent_commits_never_share_an_id` prepara oito planos que prop�
   elas causarem são detectadas e avisadas, não impedidas.
 - Desfazer de lote como uma única operação.
 
-## Verificação contra a documentação atual (Context7)
 
-Todas as APIs externas usadas foram conferidas com a documentação atual:
+## Revisões posteriores
 
-| Biblioteca | Verificado | Resultado |
-|---|---|---|
-| cxx | `Result<T>` vira `rust::Error` no C++; enums e structs compartilhados; `&Vec` | Uso correto. **Atenção:** um *panic* em qualquer função `extern "Rust"` aborta o processo, ou seja, o Dolphin. O código fora dos testes não tem `unwrap`, `expect` nem indexação que possa entrar em pânico; os dois fatiamentos de `&str` caem sempre em fronteira ASCII. |
-| Corrosion 0.6 | `corrosion_add_cxxbridge`, CMake mínimo | Exige CMake ≥ 3.22 (o projeto exige 3.22). O `cxxbridge-cmd` é instalado pelo `cargo` na versão do `Cargo.lock`, então a primeira compilação precisa de rede. |
-| KIO (KF6) | `KIO::moveAs`, `FileUndoManager::recordCopyJob`, `KJobWidgets::setWindow`, tratamento automático de erro | Igual ao padrão das notas de porte do KDE Frameworks. |
-| Qt 6 | `QMessageBox::setTextFormat` | Vale para `text` e `informativeText`; `detailedText` é sempre texto simples. A prévia estava correta. **Corrigido:** a janela "Ver o erro" usava `QMessageBox::warning` em `Qt::AutoText`. |
-| toml 1.x | `from_str`, `to_string_pretty` | Exigem os recursos `parse`, `display` e `serde`, que já vêm ativos por padrão. |
-| Rust std | `File::lock` | Corresponde a `flock(LOCK_EX)` e **bloqueia até conseguir**. **Corrigido:** passou para `try_lock` com limite de 5 s, porque a confirmação roda na thread de interface. |
+A verificação das APIs com o Context7 e a auditoria no estilo Ponytail estão em
+[REVISAO_CONTEXT7_PONYTAIL.md](REVISAO_CONTEXT7_PONYTAIL.md).

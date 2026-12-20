@@ -2,6 +2,8 @@
 // Menu de contexto "Structura" no Dolphin.
 #pragma once
 
+#include "rustbridge.h"
+
 #include <KAbstractFileItemActionPlugin>
 #include <KFileItemListProperties>
 
@@ -32,6 +34,5 @@ private:
     // Nenhuma exceção pode escapar para o laço de eventos do Qt: derrubaria o Dolphin.
     void guarded(const std::function<void()> &body);
 
-    template<typename Plan>
-    void runPlan(const Plan &plan, QWidget *window, const QString &title);
+    void runPlan(const rust::Vec<structura::PlannedMove> &plan, QWidget *window, const QString &title);
 };

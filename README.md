@@ -227,6 +227,8 @@ As versões futuras são uma proposta de evolução, não funcionalidades implem
 - [CHANGELOG.md](CHANGELOG.md) — alterações por versão
 - [docs/AUDIT_V0.1.1.md](docs/AUDIT_V0.1.1.md) — parecer de auditoria e bloqueios de aceite
 - [docs/RESPOSTA_AUDITORIA_V0.1.1.md](docs/RESPOSTA_AUDITORIA_V0.1.1.md) — como cada bloqueio foi resolvido e testado
+- [docs/REVISAO_CONTEXT7_PONYTAIL.md](docs/REVISAO_CONTEXT7_PONYTAIL.md) — APIs conferidas com a documentação atual, auditoria Ponytail e inventário de atalhos
+- [AGENTS.md](AGENTS.md) — regras para agentes de código (estilo Ponytail)
 - [config.example.toml](config.example.toml) — parâmetros, áreas e categorias
 - [rust/src/config.rs](rust/src/config.rs) — formato e validação da configuração
 - [rust/src/jd.rs](rust/src/jd.rs) — regras de numeração

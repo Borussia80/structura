@@ -106,6 +106,8 @@ pub fn workspace_ids(cfg: &Config) -> HashMap<(u8, u8), Vec<PathBuf>> {
 }
 
 /// IDs que aparecem em mais de um item: `"11.01 (2×)"`.
+// shortcut: relê todas as categorias a cada menu aberto; ok até milhares de itens.
+// Cachear por data de modificação das pastas se o menu ficar lento.
 pub fn duplicates(cfg: &Config) -> Vec<String> {
     let mut d: Vec<_> = workspace_ids(cfg)
         .into_iter()
@@ -192,6 +194,8 @@ fn stale(detail: String) -> String {
 /// se outro processo ficasse preso segurando a trava.
 const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
 
+// shortcut: flock é local; em pasta de rede (NFS/SMB) pode não excluir outra máquina.
+// Trocar por trava no servidor se a raiz passar a ficar em rede compartilhada.
 fn acquire(lock: &File, timeout: Duration) -> Result<(), String> {
     let start = Instant::now();
     loop {

@@ -10,6 +10,7 @@ Resposta detalhada: [docs/RESPOSTA_AUDITORIA_V0.1.1.md](docs/RESPOSTA_AUDITORIA_
 - **A04:** validação semântica da raiz e dos nomes, faixas de área únicas, destino revalidado contra a configuração atual e novo estado "estrutura incompleta" com a ação **Completar estrutura**.
 - Prévia de lote em texto simples, com Cancelar como botão padrão e aviso de que Ctrl+Z desfaz um item por vez.
 - Revisão com Context7 (documentação atual de cxx, Corrosion, KIO, Qt 6, toml e Rust std): a trava passou a usar `try_lock` com limite de 5 s, porque `File::lock` bloqueia indefinidamente na thread de interface; a janela "Ver o erro" força texto simples (`Qt::AutoText` poderia interpretar caminhos como rich text).
+- Auditoria no estilo Ponytail ([docs/REVISAO_CONTEXT7_PONYTAIL.md](docs/REVISAO_CONTEXT7_PONYTAIL.md)): o cache de emblemas para caminhos via atalho foi removido (não envelhecia com mudanças de configuração), a regra de ID já em uso ficou num lugar só, e saíram um wrapper e um template de uso único. Atalhos conhecidos estão marcados com `shortcut:`. Novo `AGENTS.md`.
 - Núcleo: 32 testes (antes 21). Requer Rust 1.89 ou mais novo (`File::try_lock`).
 
 ## 0.1.1 — correções do parecer técnico (20/12/2026)

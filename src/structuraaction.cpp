@@ -30,10 +30,6 @@ namespace
 // Mostrar no máximo esta quantidade de linhas no resumo da pré-visualização.
 constexpr int PreviewLines = 12;
 
-QString openUrlOf(const rust::String &path)
-{
-    return toQt(path);
-}
 } // namespace
 
 StructuraAction::StructuraAction(QObject *parent, const QVariantList &)
@@ -54,7 +50,8 @@ void StructuraAction::guarded(const std::function<void()> &body)
 
 QList<QAction *> StructuraAction::actions(const KFileItemListProperties &fileItemInfos, QWidget *parentWidget)
 {
-    // O MVP trabalha só com arquivos locais (nada de smb://, sftp:// etc.).
+    // shortcut: só arquivos locais (nada de smb://, sftp://); usar as URLs do KIO no núcleo
+    // se alguém precisar organizar pastas de rede.
     QStringList paths;
     const KFileItemList items = fileItemInfos.items();
     for (const KFileItem &item : items) {
@@ -97,7 +94,7 @@ QList<QAction *> StructuraAction::actions(const KFileItemListProperties &fileIte
         QAction *init = menu->addAction(QIcon::fromTheme(QStringLiteral("folder-new")), QStringLiteral("Criar estrutura PARA + Johnny.Decimal"));
         connect(init, &QAction::triggered, this, [this] {
             guarded([] {
-                QDesktopServices::openUrl(QUrl::fromLocalFile(openUrlOf(structura::init_workspace())));
+                QDesktopServices::openUrl(QUrl::fromLocalFile(toQt(structura::init_workspace())));
             });
         });
         return {root};
@@ -217,8 +214,7 @@ void StructuraAction::addFileIntoMenu(QMenu *menu, const QStringList &paths, QWi
     }
 }
 
-template<typename Plan>
-void StructuraAction::runPlan(const Plan &plan, QWidget *window, const QString &title)
+void StructuraAction::runPlan(const rust::Vec<structura::PlannedMove> &plan, QWidget *window, const QString &title)
 {
     if (plan.empty()) {
         return;
@@ -264,6 +260,8 @@ void StructuraAction::runPlan(const Plan &plan, QWidget *window, const QString &
     // mudou desde a pré-visualização, lança rust::Error e NADA é executado.
     structura::commit_plan(plan);
 
+    // shortcut: um job por item, então Ctrl+Z desfaz um item por vez; usar um único
+    // KIO::move por pasta de destino se pedirem desfazer o lote inteiro.
     // Cada movimento vira um KIO::CopyJob: progresso, tratamento de erro,
     // movimento entre partições e Ctrl+Z (FileUndoManager) de graça.
     // Se um job falhar, o ID já registrado fica queimado (nunca é reutilizado).
