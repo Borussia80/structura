@@ -8,7 +8,7 @@
   <a href="#sobre-o-kedividek"><img alt="MVP v0.1.2 experimental" src="https://img.shields.io/badge/MVP-v0.1.2-176b94?style=flat-square"></a>
   <a href="rust/Cargo.toml"><img alt="Núcleo em Rust" src="https://img.shields.io/badge/n%C3%BAcleo-Rust-b7410e?style=flat-square"></a>
   <a href="CMakeLists.txt"><img alt="Integração KDE Frameworks 6" src="https://img.shields.io/badge/integra%C3%A7%C3%A3o-KF6-3daee9?style=flat-square"></a>
-  <a href="https://github.com/Borussia80/structura/actions/workflows/ci.yml"><img alt="CI Fedora e KF6" src="https://img.shields.io/badge/CI-Fedora%2044-277da3?style=flat-square"></a>
+  <a href="https://github.com/Borussia80/structura/actions/workflows/ci.yml"><img alt="CI Fedora 44 / KF6" src="https://github.com/Borussia80/structura/actions/workflows/ci.yml/badge.svg?branch=feat%2Frename-kedividek"></a>
   <a href="LICENSE"><img alt="GPL-3.0-or-later" src="https://img.shields.io/badge/licen%C3%A7a-GPL--3.0--or--later-52616e?style=flat-square"></a>
 </p>
 
@@ -26,16 +26,14 @@ O objetivo é reduzir o esforço de arquivamento sem substituir o gerenciador de
 
 *Native KDE Dolphin plugin for file organization using PARA and Johnny.Decimal, built with Rust, C++ and KDE Frameworks 6.*
 
-> **Situação: MVP v0.1.2 experimental, em revisão.** A v0.1.2 resolve os bloqueios A01–A04 da [auditoria técnica](docs/AUDIT_V0.1.1.md) — veja a [resposta à auditoria](docs/RESPOSTA_AUDITORIA_V0.1.1.md). O núcleo tem 32 testes e a CI compila e instala os plugins em Fedora 44/KF6. Falta a homologação no Dolphin/Plasma 6 real; consulte [Validação](#validação) antes de usar o plugin com dados reais.
-
-![Etapas da organização: capturar, classificar, numerar e mover](docs/assets/readme/processo.svg)
+> **Situação: MVP v0.1.2 experimental, em revisão.** A v0.1.2 resolve os bloqueios A01–A04 da [auditoria técnica](docs/AUDIT_V0.1.1.md) — veja a [resposta à auditoria](docs/RESPOSTA_AUDITORIA_V0.1.1.md). A CI compila e testa os plugins em Fedora 44/KF6. Falta a homologação no Dolphin/Plasma 6 real; consulte [Validação](#validação) antes de usar o plugin com dados reais.
 
 ## Conteúdo
 
 - [Recursos](#recursos)
 - [Estrutura de organização](#estrutura-de-organização)
-- [Executar](#executar)
 - [Exemplos](#exemplos)
+- [Executar](#executar)
 - [Fluxo de trabalho](#fluxo-de-trabalho)
 - [Estrutura](#estrutura)
 - [Validação](#validação)
@@ -44,8 +42,6 @@ O objetivo é reduzir o esforço de arquivamento sem substituir o gerenciador de
 - [Aviso e licença](#aviso-e-licença)
 
 ## Recursos
-
-![Organização no Dolphin: menu de contexto, IDs e emblemas](docs/assets/readme/recursos.svg)
 
 ### Menu de contexto
 
@@ -71,11 +67,13 @@ Lotes com dois ou mais movimentos mostram uma prévia em texto simples, com **Ca
 | Item sem ID ou com prefixo incompatível (se `renumber_on_move = true`) | `emblem-warning` |
 | Item com ID da categoria | Sem emblema adicional |
 
-Os emblemas são fornecidos pelo tema de ícones do KDE. A imagem acima é uma representação conceitual, não uma captura do Dolphin em execução.
+Os emblemas são fornecidos pelo tema de ícones do KDE.
 
 ## Estrutura de organização
 
-O perfil inicial combina faixas de área e categorias de dois dígitos. Um ID de item contém a categoria e o número sequencial, por exemplo `11.04 Proposta.pdf`.
+**PARA** organiza os arquivos por finalidade: Projetos (trabalho em andamento), Áreas (responsabilidades contínuas), Recursos (materiais de referência) e Arquivo (itens concluídos). A Entrada reúne os itens que ainda não foram classificados.
+
+**Johnny.Decimal** identifica áreas, categorias e itens por números. O perfil inicial combina faixas de área e categorias de dois dígitos. Um ID de item contém a categoria e o número sequencial, por exemplo `11.04 Proposta.pdf`.
 
 ```text
 ~/Kedividek/
@@ -113,11 +111,28 @@ A configuração é validada antes do uso: a raiz precisa ser absoluta (ou come�
 
 Não edite `.structura/` à mão. A pasta mantém o nome da época em que o projeto se chamava Structura, para não mexer no registro de IDs de espaços já criados. Ferramentas externas que criem itens numerados não participam da trava; as duplicatas que elas causarem aparecem no aviso **IDs duplicados**.
 
+## Exemplos
+
+Um documento pode seguir da triagem até o arquivo definitivo, sem sair do Dolphin:
+
+`01 Entrada/Proposta.pdf` → `11 Ativos/11.01 Proposta.pdf` → `41 Concluídos/41.01 Proposta.pdf`
+
+| Operação | Origem | Resultado ilustrativo |
+|---|---|---|
+| Triagem | `Proposta.pdf` | `01 Entrada/Proposta.pdf` |
+| Arquivamento | `Proposta.pdf` | `11 Ativos/11.01 Proposta.pdf` |
+| Numerar no lugar | `11 Ativos/Relatório.pdf` | `11 Ativos/11.02 Relatório.pdf` |
+| Transferência | `11.01 Proposta.pdf` | `41 Concluídos/41.01 Proposta.pdf` |
+| Retorno à Entrada | `41.01 Proposta.pdf` | `01 Entrada/Proposta.pdf` |
+| Conflito nominal na Entrada | `Nota.pdf` já existe | `Nota (2).pdf` |
+
+Os números ilustram uma categoria de exemplo; a numeração real depende do [registro de IDs](#contrato-de-ids). Com `renumber_on_move = false`, a transferência mantém o prefixo (`41 Concluídos/11.01 Proposta.pdf`), e `11.01` não volta a ser emitido na categoria 11.
+
 ## Executar
 
 ### Fedora / KDE Plasma 6
 
-Enquanto o PR inicial não estiver mesclado, clone a branch de desenvolvimento com `git clone -b feat/dolphin-plugin https://github.com/Borussia80/structura.git`, ou execute o comando de troca de branch indicado abaixo.
+Enquanto o PR inicial não estiver mesclado, clone a branch de desenvolvimento com `git clone -b feat/rename-kedividek https://github.com/Borussia80/structura.git`, ou execute o comando de troca de branch indicado abaixo.
 
 Requisitos: Qt 6.6 ou superior, KDE Frameworks 6, CMake 3.22 ou superior, toolchain Rust/Cargo e compilador C++.
 
@@ -125,7 +140,7 @@ Requisitos: Qt 6.6 ou superior, KDE Frameworks 6, CMake 3.22 ou superior, toolch
 git clone https://github.com/Borussia80/structura.git
 cd structura
 # Enquanto o PR inicial estiver em revisão, execute também:
-# git switch feat/dolphin-plugin
+git switch feat/rename-kedividek
 
 sudo dnf install git cmake make gcc-c++ extra-cmake-modules \
   qt6-qtbase-devel kf6-kio-devel kf6-kcoreaddons-devel \
@@ -170,19 +185,6 @@ QT_PLUGIN_PATH="$HOME/.local/lib64/qt6/plugins:$QT_PLUGIN_PATH" dolphin
 
 O caminho de plugins pode variar conforme a distribuição e arquitetura. Feche instâncias anteriores do Dolphin antes de validar o plugin.
 
-## Exemplos
-
-| Operação | Origem | Resultado ilustrativo |
-|---|---|---|
-| Triagem | `Proposta.pdf` | `01 Entrada/Proposta.pdf` |
-| Arquivamento | `Proposta.pdf` | `11 Ativos/11.01 Proposta.pdf` |
-| Numerar no lugar | `11 Ativos/Relatório.pdf` | `11 Ativos/11.02 Relatório.pdf` |
-| Transferência | `11.01 Proposta.pdf` | `41 Concluídos/41.01 Proposta.pdf` |
-| Retorno à Entrada | `41.01 Proposta.pdf` | `01 Entrada/Proposta.pdf` |
-| Conflito nominal na Entrada | `Nota.pdf` já existe | `Nota (2).pdf` |
-
-Os números ilustram uma categoria de exemplo; a numeração real depende do [registro de IDs](#contrato-de-ids). Com `renumber_on_move = false`, a transferência mantém o prefixo (`41 Concluídos/11.01 Proposta.pdf`), e `11.01` não volta a ser emitido na categoria 11.
-
 ## Fluxo de trabalho
 
 1. **Preparar.** Em ambiente descartável, crie a estrutura e confira a configuração.
@@ -191,8 +193,6 @@ Os números ilustram uma categoria de exemplo; a numeração real depende do [re
 4. **Planejar e numerar.** O Rust calcula o nome, o destino e eventuais ajustes por conflito, de acordo com a configuração.
 5. **Executar.** A camada C++ solicita o movimento pelo KIO. Confira o resultado e as mensagens de erro.
 6. **Conferir.** Use os emblemas para localizar pendências; quando necessário, numere os itens no lugar ou desfaça o movimento.
-
-![Arquitetura: Rust planeja, C++ integra, KIO executa](docs/assets/readme/arquitetura.svg)
 
 ## Estrutura
 
