@@ -1,5 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="285" viewBox="0 0 1000 285" font-family="DejaVu Sans">
-<defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="30%"><stop stop-color="#142b40"/><stop offset="1" stop-color="#176b94"/></linearGradient><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#b8e3f9" stroke-opacity=".14"/></pattern><clipPath id="rounded"><rect width="1000" height="285" rx="16"/></clipPath></defs>
-<g clip-path="url(#rounded)"><rect width="1000" height="285" fill="#142b40"/><rect width="1000" height="285" fill="url(#bg)"/><rect x="525" width="475" height="285" fill="url(#grid)"/>
-<text x="52" y="126" font-size="77" font-weight="650" text-anchor="start" fill="#ffffff">Kedividek</text><text x="56" y="177" font-size="27" font-weight="500" text-anchor="start" fill="#d8edf8">Organização nativa de arquivos</text><text x="57" y="218" font-size="19" font-weight="500" text-anchor="start" fill="#b6e4fa">PARA + Johnny.Decimal  |  KDE Dolphin</text><path d="M744 99v29M633 128h222M633 128v29M744 128v29M855 128v29" stroke="#bfe9fa" stroke-width="3" fill="none"/><path d="M699 50q0 -8 8 -8h31.499999999999996l10 10h40.5q8 0 8 8v30q0 8 -8 8h-74q-8 0 -8 -8z" fill="#3daee9" stroke="#c6eeff" stroke-width="1.5"/><path d="M591 165q0 -8 8 -8h29.4l10 10h36.6q8 0 8 8v29q0 8 -8 8h-68q-8 0 -8 -8z" fill="#3daee9" stroke="#c6eeff" stroke-width="1.5"/><path d="M702 165q0 -8 8 -8h29.4l10 10h36.6q8 0 8 8v29q0 8 -8 8h-68q-8 0 -8 -8z" fill="#3daee9" stroke="#c6eeff" stroke-width="1.5"/><path d="M813 165q0 -8 8 -8h29.4l10 10h36.6q8 0 8 8v29q0 8 -8 8h-68q-8 0 -8 -8z" fill="#3daee9" stroke="#c6eeff" stroke-width="1.5"/><text x="633" y="244" font-size="14" font-weight="500" text-anchor="middle" fill="#d5efff">11 Ativos</text><text x="744" y="244" font-size="14" font-weight="500" text-anchor="middle" fill="#d5efff">21 Trabalho</text><text x="855" y="244" font-size="14" font-weight="500" text-anchor="middle" fill="#d5efff">31 Referências</text>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="285" viewBox="0 0 1000 285" role="img" aria-labelledby="title desc">
+  <title id="title">Kedividek — organização de arquivos no Dolphin</title>
+  <desc id="desc">Plugin de organização de arquivos com PARA e Johnny.Decimal. Símbolo de uma pasta que se divide em categorias e documentos.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2=".55">
+      <stop stop-color="#142B40"/>
+      <stop offset="1" stop-color="#176B94"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="1000" height="285" rx="16"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1000" height="285" fill="url(#background)"/>
+    <path d="M620 0V285" stroke="#B8E3F9" stroke-opacity=".22"/>
+    <g font-family="Inter, DejaVu Sans, sans-serif">
+      <text x="51" y="115" font-size="76" font-weight="700" letter-spacing="-2" fill="#FFFFFF">Kedividek</text>
+      <text x="55" y="165" font-size="29" font-weight="500" fill="#F0FAFF">Organização de arquivos no Dolphin</text>
+      <text x="56" y="212" font-size="24" font-weight="400" fill="#B8E3F9">PARA + Johnny.Decimal</text>
+    </g>
+    <!-- Uma pasta de entrada se divide em três destinos; a composição funciona sem rótulos. -->
+    <g transform="translate(656 34)">
+      <path d="M88 19H131L147 35H214A12 12 0 0 1 226 47V104A12 12 0 0 1 214 116H88A12 12 0 0 1 76 104V31A12 12 0 0 1 88 19Z"
+            fill="#102F46" stroke="#B8E3F9" stroke-width="3.5" stroke-linejoin="round"/>
+      <path d="M78 52H224" fill="none" stroke="#B8E3F9" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M115 68H186M115 83H174M115 98H160" fill="none" stroke="#3DAEE9" stroke-width="6.5" stroke-linecap="round"/>
+      <path d="M151 116V138M42 138H260M42 138V159M151 138V159M260 138V159"
+            fill="none" stroke="#B8E3F9" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <g stroke-width="2.5" stroke="#B8E3F9" stroke-linejoin="round">
+        <path d="M8 159H34L44 169H76A8 8 0 0 1 84 177V208A8 8 0 0 1 76 216H8A8 8 0 0 1 0 208V167A8 8 0 0 1 8 159Z" fill="#3DAEE9"/>
+        <path d="M117 159H143L153 169H185A8 8 0 0 1 193 177V208A8 8 0 0 1 185 216H117A8 8 0 0 1 109 208V167A8 8 0 0 1 117 159Z" fill="#3DAEE9"/>
+        <path d="M226 159H252L262 169H294A8 8 0 0 1 302 177V208A8 8 0 0 1 294 216H226A8 8 0 0 1 218 208V167A8 8 0 0 1 226 159Z" fill="#3DAEE9"/>
+      </g>
+      <g stroke="#12374D" stroke-width="4.5" stroke-linecap="round">
+        <path d="M18 187H66M18 200H53"/>
+        <path d="M127 187H175M127 200H162"/>
+        <path d="M236 187H284M236 200H271"/>
+      </g>
+    </g>
+  </g>
+</svg>
